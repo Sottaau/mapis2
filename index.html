@@ -174,7 +174,7 @@ const WALK_NORTH = [[680,589],[685,577],[685,545]];
 const WALK_EAST = [...WALK_NORTH,[700,540],[735,540],[738,477],
     [780,477],[850,477],[858,483],[848,562],[842,621],[837,709]];
 const STREET_ROUTES = {
-    pk: [...WALK_EAST,[837,735],[836,750],[822,750]],
+    pk: [...WALK_EAST,[837,735],[837,750],[822,750]],
     dk: [...WALK_EAST,[837,735],[837,763],[837,787],[829,812],[817,812]],
     dr: [...WALK_NORTH,[689,464],[672,366],[650,266],[687,260],[712,257]]
 };
@@ -271,7 +271,7 @@ const BLD=[["M649 1129 664 868 716 871 706 1035 695 1034 689 1132z","",18],["M50
   mine=p=>{const n=p.match(/-?\d+(?:\.\d+)?/g).map(Number);let a=0,t=0;for(let i=0;i+1<n.length;i+=2){t++;if(inNB(n[i],n[i+1]))a++}return t>0&&a/t>=.5};
  for(const q of[{r:[480,810,790,1165],H:18},{r:[380,810,1190,1480],H:12}]){const pick=[];
   for(const S of[MAPX,MAPD]){const keep=[];for(const p of parts(S.o)){const[x,y]=mid(p);(x>=q.r[0]&&x<=q.r[1]&&y>=q.r[2]&&y<=q.r[3]?(mine(p)?[]:pick):keep).push(p)}S.o=keep.join('')}
-  if(pick.length)FOOT.push([pick.join(''),'',q.H])}
+  }
  for(const b of BLD)FOOT.push(b)})();
 // ===== C4. Обход зданий: ручные waypoints (PL[].w) — без поиска пути, маршрут идёт ровно по нарисованным дорожкам =====
 const pathAround=q=>q;
@@ -279,7 +279,7 @@ function updZ(){const k=wrap.offsetWidth/vb[2];lastK=k;$('#lay').querySelectorAl
 function view3d(){const out=scene=='out',on=out&&tilt3;tiltOn=on;wrap.classList.toggle('in',!out);$('#lay').style.display=on?'':'none';$('#fade').style.display=on&&tilt>8?'block':'none';$('#cp').style.display=out?'flex':'none';$('#stage').style.background=out?'var(--ob)':'';wrap.style.transform=on?`rotateX(${tilt}deg) rotateZ(${yaw}deg)`:'none';if(out){updZ();relab();declutter()}}
 const offs=(q,d)=>q.map((p,i)=>{const a=q[Math.max(0,i-1)],b=q[Math.min(q.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[p[0]-dy/l*d,p[1]+dx/l*d]}); // параллельный сдвиг линии
 const LAWN="M785 575 807 578 808 582 823 581 826 561 833 560 834 547 838 545 836 512 807 514 799 535 789 540 793 560 785 561zM796 1010 800 1014 799 1039 793 1044 783 1044 781 1057 798 1057 802 1077 815 1079 815 1091 807 1092 807 1125 803 1126 803 1140 810 1153 814 1154 815 1168 805 1169 803 1174 822 1176 818 1172 818 1157 822 1151 814 1148 814 1133 822 1131 818 1089 826 1088 825 1030 820 1013 799 1013zM537 1198 537 1203 654 1209 648 1196 633 1194 633 1184 619 1184 618 1194 600 1197 541 1194z",WALK=[[[682,589],[697,577],[689,464],[672,366],[650,266]],[[635,593],[599,611],[596,670],[597,727],[643,738],[711,737],[755,740]],[[755,740],[757,763],[795,766],[817,758]],[[807,589],[837,589]],[[829,826],[837,787],[837,709],[842,621],[848,562],[858,483],[860,376]]],STZ=[[608,614,20,15],[648,618,19,11],[694,526,7,18],[783,572,24,19],[751,743,11,41]],PYR=[649,560,10,21];
-const extraGround=()=>`<path class="lawn" fill-rule="evenodd" d="${LAWN}"/>`+[...WALK,[[OX,OY],...WALK_EAST],[[837,709],[837,735],[836,750],[822,750]],[[837,735],[837,763],[837,787],[829,812],[817,812]]].map(w=>{const p=w.map(q=>q.join(',')).join(' ');return `<polyline class="wke" points="${p}"/><polyline class="wk" points="${p}"/>`}).join(''),
+const extraGround=()=>`<path class="lawn" fill-rule="evenodd" d="${LAWN}"/>`+[...WALK,[[OX,OY],...WALK_EAST],[[837,709],[837,735],[837,750],[822,750]],[[837,735],[837,763],[837,787],[829,812],[817,812]]].map(w=>{const p=w.map(q=>q.join(',')).join(' ');return `<polyline class="wke" points="${p}"/><polyline class="wk" points="${p}"/>`}).join(''),
  stairsSVG=()=>`<defs><pattern id="sth" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#fff"/><path d="M0 2H4" stroke="#0a1e64" stroke-width="1.2"/></pattern></defs>`+STZ.map(r=>`<rect class="stz" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('')+`<rect class="pyr" x="${PYR[0]}" y="${PYR[1]}" width="${PYR[2]}" height="${PYR[3]}"/><path d="M${PYR[0]} ${PYR[1]}l${PYR[2]} ${PYR[3]}M${PYR[0]+PYR[2]} ${PYR[1]}l${-PYR[2]} ${PYR[3]}" stroke="#0a1e64" stroke-width="1"/>`;
 function drawOut(){
  let h=`<rect x="-1500" y="-1500" width="4000" height="4000" fill="var(--ob)"/><g transform="${RG}">`;
