@@ -154,6 +154,24 @@ const nid=n=>n=='exit'||!R[n]?'exit':R[n].id,lab=n=>/^\d/.test(n)?'Б-'+n:n;
 const OX=655,OY=596,OS=1/2.4; // кадр карты = снимок 2ГИС (1148×941 px), ≈2,4 px на метр
 const EXIT_LM='типографию';
 const PL=[{id:'dr',n:'Дринкит',type:'Кофейня',hrs:'',note:'',steps:['Идите по проходу между корпусом К и зданием у метро «Октябрьская» — он выводит к Крымскому валу','Дринкит находится у метро «Октябрьская», вход со стороны Крымского вала.'],x:712,y:286,w:[[682,589],[697,577],[689,464],[672,366],[650,266],[687,260],[712,257]]},{id:'pk',n:'Правда кофе',type:'Кофейня',hrs:'',note:'',steps:['Обойдите корпус Б с севера и с запада, спуститесь по лестнице и пройдите вдоль зданий к Ленинскому проспекту','Правда кофе находится в здании Ленинский пр-т, 4 ст1а, вход со стороны проспекта.'],x:822,y:750,w:[[635,593],[599,611],[596,670],[597,727],[643,738],[711,737],[755,740],[757,763],[795,766],[817,758],[822,750]]},{id:'dk',n:'Дон Кябаб',type:'Быстрое питание',hrs:'Круглосуточно',note:'Ленинский проспект, 4 ст1а, 1 этаж',steps:['Обойдите корпус Б с севера и с запада, спуститесь по лестнице и пройдите вдоль здания 4 ст1а на юг','Дон Кябаб — Ленинский пр-т, 4 ст1а, 1 этаж, рядом с Правдой кофе.'],x:817,y:812,w:[[635,593],[599,611],[596,670],[597,727],[643,738],[711,737],[755,740],[757,763],[799,773],[811,797],[817,812]]},{id:'st',n:'Столовая (корпус Б, 1 этаж)',type:'Столовая',hrs:'',note:'',in:'Столовая',w:[]}];
+// v13: уличные маршруты в координатах SVG, без пересечения корпуса Б.
+const WALK_NORTH = [[680,589],[685,577],[685,545]];
+const WALK_EAST = [...WALK_NORTH,[700,540],[735,540],[738,477],
+    [780,477],[850,477],[858,483],[848,562],[842,621],[837,709]];
+const STREET_ROUTES = {
+    pk: [...WALK_EAST,[837,735],[836,750],[822,750]],
+    dk: [...WALK_EAST,[837,735],[837,763],[837,787],[829,812],[817,812]],
+    dr: [...WALK_NORTH,[689,464],[672,366],[650,266],[687,260],[712,257]]
+};
+for (const p of PL) {
+    if (!STREET_ROUTES[p.id]) continue;
+    p.w = STREET_ROUTES[p.id];
+    delete p.m;
+    delete p.t;
+    if (p.id === 'pk' || p.id === 'dk') {
+        p.steps[0] = 'От выхода обойдите северный выступ корпуса Б, выйдите на дорожку вдоль Ленинского проспекта и поверните направо.';
+    }
+}
 const plen=w=>{let s=0,p=[OX,OY];for(const q of w){s+=Math.hypot(q[0]-p[0],q[1]-p[1]);p=q}return s*OS};
 let LS=[],sel=null,scene='out',fl=1,rt=null,dir='go',vb=[0,0,1000,600];
 // Расписание edu.misis.ru (JSON-RPC ScheduleService.getSchedule). SCHEDULE_API — адрес вашего прокси (Cloudflare Worker); пока пусто — берётся снимок недели 16–21.11.2026.
@@ -246,7 +264,7 @@ function updZ(){const k=wrap.offsetWidth/vb[2];lastK=k;$('#lay').querySelectorAl
 function view3d(){const out=scene=='out',on=out&&tilt3;tiltOn=on;wrap.classList.toggle('in',!out);$('#lay').style.display=on?'':'none';$('#fade').style.display=on&&tilt>8?'block':'none';$('#cp').style.display=out?'flex':'none';$('#stage').style.background=out?'var(--ob)':'';wrap.style.transform=on?`rotateX(${tilt}deg) rotateZ(${yaw}deg)`:'none';if(out){updZ();relab();declutter()}}
 const offs=(q,d)=>q.map((p,i)=>{const a=q[Math.max(0,i-1)],b=q[Math.min(q.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[p[0]-dy/l*d,p[1]+dx/l*d]}); // параллельный сдвиг линии
 const LAWN="M785 575 807 578 808 582 823 581 826 561 833 560 834 547 838 545 836 512 807 514 799 535 789 540 793 560 785 561zM796 1010 800 1014 799 1039 793 1044 783 1044 781 1057 798 1057 802 1077 815 1079 815 1091 807 1092 807 1125 803 1126 803 1140 810 1153 814 1154 815 1168 805 1169 803 1174 822 1176 818 1172 818 1157 822 1151 814 1148 814 1133 822 1131 818 1089 826 1088 825 1030 820 1013 799 1013zM537 1198 537 1203 654 1209 648 1196 633 1194 633 1184 619 1184 618 1194 600 1197 541 1194z",WALK=[[[682,589],[697,577],[689,464],[672,366],[650,266]],[[635,593],[599,611],[596,670],[597,727],[643,738],[711,737],[755,740]],[[755,740],[757,763],[795,766],[817,758]],[[807,589],[837,589]],[[829,826],[837,787],[837,709],[842,621],[848,562],[858,483],[860,376]]],STZ=[[608,614,20,15],[648,618,19,11],[694,526,7,18],[783,572,24,19],[751,743,11,41]],PYR=[649,560,10,21];
-const extraGround=()=>`<path class="lawn" fill-rule="evenodd" d="${LAWN}"/>`+WALK.map(w=>{const p=w.map(q=>q.join(',')).join(' ');return `<polyline class="wke" points="${p}"/><polyline class="wk" points="${p}"/>`}).join(''),
+const extraGround=()=>`<path class="lawn" fill-rule="evenodd" d="${LAWN}"/>`+[...WALK,[[OX,OY],...WALK_EAST],[[837,709],[837,735],[836,750],[822,750]],[[837,735],[837,763],[837,787],[829,812],[817,812]]].map(w=>{const p=w.map(q=>q.join(',')).join(' ');return `<polyline class="wke" points="${p}"/><polyline class="wk" points="${p}"/>`}).join(''),
  stairsSVG=()=>`<defs><pattern id="sth" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#fff"/><path d="M0 2H4" stroke="#0a1e64" stroke-width="1.2"/></pattern></defs>`+STZ.map(r=>`<rect class="stz" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('')+`<rect class="pyr" x="${PYR[0]}" y="${PYR[1]}" width="${PYR[2]}" height="${PYR[3]}"/><path d="M${PYR[0]} ${PYR[1]}l${PYR[2]} ${PYR[3]}M${PYR[0]+PYR[2]} ${PYR[1]}l${-PYR[2]} ${PYR[3]}" stroke="#0a1e64" stroke-width="1"/>`;
 function drawOut(){
  let h=`<rect x="-1500" y="-1500" width="4000" height="4000" fill="var(--ob)"/><g transform="${RG}">`;
@@ -257,7 +275,7 @@ function drawOut(){
  h+=stairsSVG();
  h+=`<rect x="648" y="592" width="14" height="6" fill="var(--hd)" pointer-events="none"/>`;
  h+=fogSVG();h+=outsideSVG();
-  if(rt&&rt.pl.w.length){const q=rt._q||(rt._q=pathAround([[OX,OY],...rt.pl.w])),pa=rt.part==null?null:rt.parts[rt.part],pts=a=>a.map(p=>p.join(',')).join(' ');
+  if(rt&&rt.pl.w.length){const q=rt._q||(rt._q=[[OX,OY],...rt.pl.w]),pa=rt.part==null?null:rt.parts[rt.part],pts=a=>a.map(p=>p.join(',')).join(' ');
    if(pa&&pa.k=='out')h+=`<polyline class="hlp" points="${pts(pa.d=='back'?offs(q,7):q)}"/>`;
    if(rt.nx&&(!pa||pa.k=='out'&&pa.d=='back'))h+=`<polyline class="path path2" points="${pts(offs(q,7))}"/>`;   // серый: от точки к следующей паре
    if(!pa||pa.d=='go')h+=`<polyline class="path" points="${pts(q)}"/>`}                                          // синий: до точки
@@ -280,7 +298,7 @@ function dc(){if(scene!='out')return;const all=[...document.querySelectorAll('#t
 function topSVG(){const e=R2(712,257),b=R2(700,664);
  let h=stl(389,291,-9,'КРЫМСКИЙ ВАЛ')+stl(905,550,-85,'ЛЕНИНСКИЙ ПРОСПЕКТ')+bb(b[0],b[1],'',`<text class="lbl hl" x="0" y="0">Корпус Б</text><text class="sm hl" x="0" y="20">нажмите, чтобы открыть</text>`)+poi(...R2(505,345),'Корпус К')+poi(...R2(618,640),'МИСИС')+poi(...R2(515,950),'Корпус Л')+poi(...R2(745,905),'Корпус А')+poi(...R2(712,1031),'Горный институт')+metro(...R2(722,335),1)+metro(...R2(800,300),0)+`<rect x="${e[0]-10}" y="${e[1]-3}" width="20" height="6" rx="2" fill="var(--hd)" stroke="#fff" stroke-width="1.5"/>`;
  // точки питания кликабельны (data-pl): маркер ловит нажатия, подпись — нет
- for(const p of PL)if(p.x!=null&&!p.in){const d=R2(p.x,p.y);h+=bb(d[0],d[1],`<circle r="24" fill="transparent"/><circle r="12" fill="var(--hd)" stroke="#fff" stroke-width="3"/><text y="1" fill="#fff" text-anchor="middle" dominant-baseline="middle" font-size="12">☕</text>`,`<text class="lbl hl" y="30">${p.n}</text>`,`data-pl="${p.id}" style="cursor:pointer;pointer-events:auto"`)}
+ for(const p of PL)if(p.id!=='st'&&p.x!=null&&!p.in){const d=R2(p.x,p.y);h+=bb(d[0],d[1],`<circle r="24" fill="transparent"/><circle r="12" fill="var(--hd)" stroke="#fff" stroke-width="3"/><text y="1" fill="#fff" text-anchor="middle" dominant-baseline="middle" font-size="12">☕</text>`,`<text class="lbl hl" y="30">${p.n}</text>`,`data-pl="${p.id}" style="cursor:pointer;pointer-events:auto"`)}
   return h}
 function draw(){let h='';
  if(scene=='out'){h+=drawOut()}
