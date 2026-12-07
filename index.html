@@ -159,6 +159,20 @@ nav{padding-bottom:5px}
  #chat.expanded:not(.fold):not(.full){height:75vh;height:75dvh}
 }
 @media(prefers-reduced-motion:reduce){#chat{transition:none!important}}
+
+/* v24: continuous mobile sheet with three snap heights. */
+@media(max-width:1024px){
+ body{--sheet-h:50vh;--sheet-h:50dvh;box-sizing:border-box;padding-bottom:var(--drag-h,var(--sheet-h));transition:padding-bottom .3s ease-out}
+ body:has(#chat.expanded),body:has(#chat.full){--sheet-h:85vh;--sheet-h:85dvh}
+ body:has(#chat.fold){--sheet-h:calc(44px + env(safe-area-inset-bottom,0px))}
+ #chat,#chat.full,#chat.expanded:not(.fold):not(.full),#chat.fold{position:fixed;bottom:0;left:0;right:0;width:100%;height:var(--drag-h,var(--sheet-h));min-height:0;max-height:none;z-index:20;transition:height .3s ease-out,transform .3s ease-out;box-sizing:border-box}
+ #chat.full{padding-top:0}
+ body.sheet-dragging,body.sheet-dragging #chat{transition:none!important}
+ #chat-grip,#chat.fold #chat-toggle{touch-action:none;-webkit-user-select:none;user-select:none}
+ #chat-log,#chat-starts{touch-action:pan-y;overscroll-behavior:contain}
+ #chat-form{flex-shrink:0;min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){body{transition:none!important}}
 </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png"></head><body>
 <header id="hd"><span class="logo">МИСИС</span><b class="ttl">Навигатор корпуса Б</b>
 <span class="ctl"><input id="g" list="grps" placeholder="Группа" value="ББИ-26-6-7"><datalist id="grps"><option value="ББИ-26-6-6"><option value="ББИ-26-6-7"></datalist><span class="dt-group"><input id="dt" type="date" title="Дата"><input id="tm" type="time" title="Текущее время (для демо)"></span><button data-a="load">Загрузить</button></span><button class="tg" data-a="hd" id="tg" title="Свернуть">▴</button><small id="gs"></small></header>
@@ -603,8 +617,9 @@ let chatOrigin=null,chatBusy=false,chatPending=null,chatBotTurns=0;
 function chatSay(t,me=false){const e=document.createElement('div');e.className='chat-msg'+(me?' me':'');e.textContent=t;const log=$('#chat-log');log.append(e);if(!me&&!$('#chat').classList.contains('fold')){chatBotTurns++;if(chatBotTurns>2&&matchMedia('(max-width:1024px)').matches)$('#chat').classList.add('expanded')}log.scrollTop=log.scrollHeight}
 function chatFold(f){const chat=$('#chat'),btn=$('#chat-toggle');chat.classList.toggle('fold',f);if(f){chat.classList.remove('full','expanded');chatBotTurns=0;}btn.textContent=f?'💬 Открыть ассистента':'▾';btn.setAttribute('aria-expanded',String(!f));btn.setAttribute('aria-label',f?'Открыть ассистента':'Свернуть чат');if(f&&document.activeElement=== $('#chat-input'))$('#chat-input').blur();requestAnimationFrame(()=>setVB())}
 function chatExpand(){if($('#chat').classList.contains('fold'))chatFold(false)}
-function chatClearStart(){chatPending=null;$('#chat-starts').replaceChildren();$('#chat').classList.remove('choosing')}
+function chatClearStart(){$('#chat-input').placeholder='Например, Б-529';chatPending=null;$('#chat-starts').replaceChildren();$('#chat').classList.remove('choosing')}
 function chatStartButtons(){
+ $('#chat-input').placeholder='Аудитория или место рядом';
  $('#chat').classList.add('choosing');
  for(const [label,origin] of [['Вход в Б','exit']]){
   const button=document.createElement('button');button.type='button';button.textContent=label;
@@ -613,11 +628,11 @@ function chatStartButtons(){
 }
 function chatAskFoodOrigin(coffee,text,intent){
  chatClearStart();chatExpand();chatPending={foodQuery:true,coffee,text,intent};
- chatSay('Где вы сейчас? Напишите номер аудитории, «Я в столовой», «Я в Дринките» или выберите «Вход в Б».');chatStartButtons();
+ chatSay('Откуда выходим? Напишите номер аудитории, место, рядом с которым вы находитесь (например, «Дринкит»), или выберите «Вход в Б».');chatStartButtons();
 }
 function chatAskStart(to,label,direct=false,next=null){
  chatExpand();chatClearStart();chatPending={to,label,direct,next};
- chatSay('Куда идем — понял. А откуда выходим? Укажите аудиторию или место текстом либо выберите «Вход в Б».');
+ chatSay('Откуда выходим? Напишите номер аудитории, место, рядом с которым вы находитесь (например, «Дринкит»), или выберите «Вход в Б».');
  chatStartButtons();
 }
 function chatStart(origin){
@@ -731,17 +746,43 @@ if(best&&best.probability>=0.26&&best.id==='room'){chatSay('Укажите но�
 chatSay('Не понял запрос');}catch(e){console.error(e);chatSay('Не удалось построить маршрут')}finally{chatBusy=false}}
 $('#chat-form').addEventListener('submit',e=>{e.preventDefault();if(chatBusy)return;const i=$('#chat-input');const t=i.value;i.value='';chatHandle(t)});
 $('#chat-hints').querySelectorAll('button').forEach(b=>b.onclick=()=>chatHandle(b.textContent));
-// Swipe only on the handle (or collapsed bar); map and history gestures remain independent.
+// v24: drag only from the grip or collapsed bar; chat history keeps native scrolling.
 let sheetDrag=null,suppressSheetClick=false;
 const sheetMobile=()=>matchMedia('(max-width:1024px)').matches;
-function sheetMode(mode){const chat=$('#chat');chatFold(mode===0);chat.classList.toggle('full',mode===2);if(mode===1)chat.classList.remove('expanded');if(mode){requestAnimationFrame(()=>{$('#chat-log').scrollTop=$('#chat-log').scrollHeight})}}
-for(const handle of [$('#chat-grip'),$('#chat-toggle')]){
- handle.addEventListener('pointerdown',e=>{if(!sheetMobile()||!e.isPrimary||(handle.id==='chat-toggle'&&!$('#chat').classList.contains('fold')))return;sheetDrag={id:e.pointerId,y:e.clientY,mode:$('#chat').classList.contains('fold')?0:$('#chat').classList.contains('full')?2:1};handle.setPointerCapture(e.pointerId)});
- handle.addEventListener('pointerup',e=>{if(!sheetDrag||sheetDrag.id!==e.pointerId)return;const d=sheetDrag;sheetDrag=null;const dy=e.clientY-d.y;if(Math.abs(dy)<30)return;suppressSheetClick=true;setTimeout(()=>suppressSheetClick=false,350);sheetMode(Math.max(0,Math.min(2,d.mode+(dy<0?1:-1))))});
- handle.addEventListener('pointercancel',()=>sheetDrag=null);
+function sheetMode(mode){const chat=$('#chat');chatFold(mode===0);chat.classList.toggle('full',mode===2);chat.classList.remove('expanded');if(mode)requestAnimationFrame(()=>{$('#chat-log').scrollTop=$('#chat-log').scrollHeight})}
+function sheetStops(){const chat=$('#chat'),viewport=window.innerHeight;const safe=Math.max(0,parseFloat(getComputedStyle(chat).paddingBottom)||0);return [44+(chat.classList.contains('fold')?safe:Math.max(0,safe-8)),viewport*.5,viewport*.85]}
+function sheetBegin(y,handle,kind,id){
+ if(!sheetMobile()||sheetDrag||(handle.id==='chat-toggle'&&!$('#chat').classList.contains('fold')))return;
+ const chat=$('#chat');sheetDrag={y,height:chat.getBoundingClientRect().height,kind,id,handle,moved:false,stops:sheetStops(),mode:chat.classList.contains('fold')?0:chat.classList.contains('full')||chat.classList.contains('expanded')?2:1};
 }
+function sheetMove(y,event){
+ const d=sheetDrag;if(!d)return;const delta=d.y-y;
+ if(!d.moved&&Math.abs(delta)<4)return;
+ if(event.cancelable)event.preventDefault();
+ if(!d.moved){d.moved=true;document.body.classList.add('sheet-dragging');document.body.style.setProperty('--drag-h',d.height+'px');if($('#chat').classList.contains('fold'))chatFold(false)}
+ const height=Math.max(d.stops[0],Math.min(d.stops[2],d.height+delta));document.body.style.setProperty('--drag-h',height+'px');
+}
+function sheetEnd(cancel=false){
+ const d=sheetDrag;if(!d)return;sheetDrag=null;if(!d.moved)return;
+ const height=$('#chat').getBoundingClientRect().height;
+ const mode=cancel?d.mode:d.stops.reduce((best,value,i)=>Math.abs(value-height)<Math.abs(d.stops[best]-height)?i:best,0);
+ if(d.handle.id==='chat-toggle'){suppressSheetClick=true;setTimeout(()=>suppressSheetClick=false,400)}
+ // Commit the dragged height, then animate to the chosen CSS snap point.
+ document.body.classList.remove('sheet-dragging');void $('#chat').offsetHeight;
+ sheetMode(mode);document.body.style.removeProperty('--drag-h');
+}
+for(const handle of [$('#chat-grip'),$('#chat-toggle')]){
+ handle.addEventListener('touchstart',e=>{if(e.touches.length===1){const t=e.changedTouches[0];sheetBegin(t.clientY,handle,'touch',t.identifier)}},{passive:true});
+ handle.addEventListener('touchmove',e=>{if(sheetDrag?.kind!=='touch')return;const t=Array.from(e.touches).find(t=>t.identifier===sheetDrag.id);if(t)sheetMove(t.clientY,e)},{passive:false});
+ handle.addEventListener('touchend',e=>{if(sheetDrag?.kind==='touch'&&Array.from(e.changedTouches).some(t=>t.identifier===sheetDrag.id)){if(sheetDrag.moved&&e.cancelable)e.preventDefault();sheetEnd()}},{passive:false});
+ handle.addEventListener('touchcancel',()=>{if(sheetDrag?.kind==='touch')sheetEnd(true)});
+ handle.addEventListener('mousedown',e=>{if(e.button===0)sheetBegin(e.clientY,handle,'mouse',0)});
+}
+window.addEventListener('mousemove',e=>{if(sheetDrag?.kind==='mouse')sheetMove(e.clientY,e)});
+window.addEventListener('mouseup',()=>{if(sheetDrag?.kind==='mouse')sheetEnd()});
+window.addEventListener('blur',()=>sheetEnd(true));
 $('#chat-toggle').onclick=()=>{if(suppressSheetClick)return;if(sheetMobile())sheetMode($('#chat').classList.contains('fold')?1:0);else chatFold(!$('#chat').classList.contains('fold'))};
-matchMedia('(max-width:1024px)').addEventListener('change',()=>$('#chat').classList.remove('full'));
+matchMedia('(max-width:1024px)').addEventListener('change',()=>{sheetEnd(true);$('#chat').classList.remove('full','expanded')});
 // Choices are the single source of truth for hiding quick hints.
 new MutationObserver(()=>$('#chat').classList.toggle('choosing',!!$('#chat-starts').childElementCount)).observe($('#chat-starts'),{childList:true});
 // Refit after chat/header layout changes.
