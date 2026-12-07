@@ -587,8 +587,8 @@ const AI_MODEL={
  dr:['дринкит','drinkit','хочу кофе','выпить капучино','кофе у метро','где латте','кофейня октябрьская','перекусить и кофе'],
  pk:['правда кофе','правду кофе','кофе на ленинском','хочу кофе','выпить американо','где кофейня','кофе рядом','кофе с собой'],
  dk:['дон кябаб','дон кебаб','шаурма','хочу поесть','быстрый перекус','кебаб на ленинском','мясо в лаваше','где перекусить'],
- food:['хочу поесть','куда поесть','где еда','я голоден','хочу кушать','где перекусить','где обедать','хочу перекус'],
- coffee:['хочу кофе','где кофе','выпить кофе','где кофейня','хочу латте','хочу капучино','где американо','кофе с собой'],
+ food:['хочу поесть','куда поесть','где еда','я голоден','хочу кушать','где перекусить','где обедать','хочу перекус','голодная хочу еды','надо пообедать'],
+ coffee:['хочу кофе','где кофе','выпить кофе','где кофейня','хочу латте','хочу капучино','где американо','кофе с собой','хочется выпить кофе','попить кофе'],
  room:['найди аудиторию','как пройти в кабинет','где аудитория','маршрут до аудитории','найти комнату','где кабинет','как попасть на этаж'],
  next:['до следующей пары','куда на пару','следующее занятие','где следующая пара','когда следующая лекция','маршрут на занятие'],
  location:['где я','где нахожусь','мое местоположение','моя позиция','где я сейчас','определи мое положение']
@@ -596,29 +596,79 @@ const AI_MODEL={
 function aiTokens(t){return String(t).toLowerCase().replace(/ё/g,'е').match(/[а-яa-z0-9]+/g)?.map(w=>w.length>5?w.replace(/(?:иться|аться|ить|ать|ешь|ами|ого|ому|ая|ую|ов|ом|а|у|е|ы|и)$/,''):w)||[]}
 const AI_STATS=(()=>{const vocab=new Set(),classes={};let total=0;for(const [id,examples] of Object.entries(AI_MODEL)){const counts=new Map();let n=0;for(const phrase of examples){for(const word of aiTokens(phrase)){vocab.add(word);counts.set(word,(counts.get(word)||0)+1);n++}}classes[id]={counts,n,docs:examples.length};total+=examples.length}return{vocab,classes,total}})();
 function predictIntent(text){const tokens=aiTokens(text).filter(w=>AI_STATS.vocab.has(w));if(!tokens.length)return[];const scores=Object.entries(AI_STATS.classes).map(([id,c])=>({id,score:Math.log(c.docs/AI_STATS.total)+tokens.reduce((sum,w)=>sum+Math.log(((c.counts.get(w)||0)+1)/(c.n+AI_STATS.vocab.size)),0)}));const max=Math.max(...scores.map(x=>x.score)),z=scores.reduce((a,x)=>a+Math.exp(x.score-max),0);return scores.map(x=>({id:x.id,probability:Math.exp(x.score-max)/z})).sort((a,b)=>b.probability-a.probability)}
-function chatChoices(coffee,text=''){
- chatClearStart();const old=$('#chat-food-options');if(old)old.remove();
+// Two independent intents: destination and time constraint.
+function parseChatIntent(q){
+ const time=/успе|до\s+(?:следующ[а-я]*\s+)?(?:пар[ыау]|заняти[яе]|лекци[ияи])|сколько.*(?:остал|времен)|времени|опозд|перемен|следующ[а-я]*\s+пар/.test(q);
+ const place=/дринкит|drinkit/.test(q)?'dr':/правд[а-я]*\s*кофе/.test(q)?'pk':/дон\s*к[яе]баб/.test(q)?'dk':/столов/.test(q)?'st':null;
+ const coffee=/кофе|латте|капучино|американо|эспрессо/.test(q);
+ const food=/поесть|(?:^|[^а-я])ед[ауые](?![а-я])|обед|перекус|голод|кушать|завтрак|ужин|пообед|покуш|шаурм|съесть|есть хочется/.test(q);
+ // Remove schedule words before classifying the desire with Bayes.
+ const desire=(q.match(/[а-яa-z0-9]+/g)||[]).filter(w=>!/^(?:успе[а-я]*|следующ[а-я]*|пар[а-я]*|заняти[а-я]*|лекци[а-я]*|времен[а-я]*|минут[а-я]*|остал[а-я]*|опозд[а-я]*|перемен[а-я]*|сколько|когда|до|к|я|мне|можно|ли|будет|есть|сейчас|[0-9]+)$/.test(w)).join(' ');
+ const best=predictIntent(desire)[0];
+ const inferred=best&&best.probability>=0.26?best.id:null;
+ return {time,place,goal:place?(['dr','pk'].includes(place)?'coffee':'food'):coffee?'coffee':food?'food':['coffee','dr','pk'].includes(inferred)?'coffee':['food','st','dk'].includes(inferred)?'food':null};
+}
+// Estimate without rendering a route or changing its state. Same costs as build().
+function estimateFoodVisit(p,next,t){
+ const cur=LS.find(l=>l.s<=t&&t<l.e);
+ const origin=chatOrigin||(cur&&R[cur.room]?cur.room:'exit');
+ const outdoor=origin.startsWith('street:')?PL.find(x=>x.id===origin.slice(7)&&x.w.length):null;
+ const from=outdoor?'exit':origin, sn=nid(p.in||'exit');
+ const c=LS.some(l=>Math.abs(t-l.e)<=10)?1.3:1;
+ const go=outdoor?(p.w.length?streetBetween(outdoor,p):streetPoints(outdoor).reverse()):p.w.length?streetPoints(p):[];
+ const weather=WX().f;
+ const outward=sp(nid(from),sn).t*c+streetLength(go)/SP*weather;
+ const back=next?legTo(sn,next.room):{t:0,x:0};
+ const returning=next?(back.t*c+(back.x||0)+streetLength(p.w.length?streetPoints(p):[])/SP*weather):0;
+ const service=(4.5+(t>=720&&t<870?4:1)+1)*60;
+ return Math.ceil((outward+returning+service+120+.05*(outward+returning))/60);
+}
+function chatChoices(coffee,text='',intent=parseChatIntent(text)){
+ chatClearStart();
  const ranked=predictIntent(text),prob=id=>ranked.find(x=>x.id===id)?.probability||0;
  let places=PL.filter(p=>!coffee||['dr','pk','st'].includes(p.id)).sort((a,b)=>prob(b.id)-prob(a.id));
- const next=LS.find(l=>l.s>T()),left=next?Math.floor(next.s-T()):Infinity;
- if(left<20){const inside=PL.find(p=>p.id==='st');if(inside){places=[inside,...places.filter(p=>p.id!=='st')];chatSay('До пары '+left+' мин. Рекомендую столовую в корпусе Б: это ближайший вариант, если вы в корпусе Б. В Дринкит можно успеть только после проверки времени маршрута.'+(live?'':' (По резервному расписанию.)'))}}
- chatSay('Выберите место:');const row=document.createElement('div');row.id='chat-food-options';row.style.cssText='display:flex;gap:5px;flex-wrap:wrap';for(const p of places){const x=document.createElement('button');x.type='button';x.textContent=p.n;x.onclick=()=>{row.remove();chatSay(p.n,true);chatFood(p.id)};row.append(x)}$('#chat-starts').append(row);
+ const now=T(),next=LS.find(l=>l.s>now),left=next?Math.floor(next.s-now):Infinity;
+ const source=live?'':' По резервному расписанию.';
+ const estimates=new Map(places.map(p=>[p.id,estimateFoodVisit(p,next,now)]));
+ const inside=places.find(p=>p.id==='st');
+ if(intent.place)places.sort((a,b)=>Number(b.id===intent.place)-Number(a.id===intent.place));
+ if(next){
+  const fits=places.filter(p=>estimates.get(p.id)<=left);
+  if(left<15){
+   const dr=estimates.get('dr');
+   chatSay('До пары '+left+' мин. '+(dr>left?'По расчёту, в Дринкит не успеешь. ':dr!=null?'Дринкит займёт около '+dr+' мин с возвращением. ':'')+(inside&&estimates.get('st')<=left?'Рекомендую столовую в корпусе Б — около '+estimates.get('st')+' мин с возвращением. Куда строим маршрут?':fits.length?'Ближайший по расчёту вариант — '+fits.sort((a,b)=>estimates.get(a.id)-estimates.get(b.id))[0].n+'. Куда строим маршрут?':'Столовая в корпусе Б — ближайший вариант при старте из Б (около '+estimates.get('st')+' мин с возвращением), но даже она может не уложиться во время. Лучше сначала на пару. Если всё же хочешь, выбери место.')+source);
+   places.sort((a,b)=>estimates.get(a.id)-estimates.get(b.id));
+   if(inside&&estimates.get('st')<=left)places=[inside,...places.filter(p=>p.id!=='st')];
+  }else{
+   chatSay('До пары '+left+' мин. '+(fits.length?'По расчёту успеваешь: '+fits.map(p=>p.n+' (≈ '+estimates.get(p.id)+' мин)').join(', ')+'. ':'По расчёту ни один вариант не укладывается во время. ')+(fits.length<places.length?'Остальные варианты могут привести к опозданию. ':'')+'Куда строим маршрут?'+source);
+   places.sort((a,b)=>Number(estimates.get(a.id)>left)-Number(estimates.get(b.id)>left));
+  }
+  if(!chatOrigin)chatSay('Оценка предварительная: уточним начальную точку после выбора места.');
+ }else chatSay('В загруженном расписании нет следующей пары на сегодня. '+(live?'':'Проверь актуальность расписания. ')+'Куда строим маршрут?');
+ const row=document.createElement('div');row.id='chat-food-options';row.style.cssText='display:flex;gap:5px;flex-wrap:wrap';
+ for(const p of places){const x=document.createElement('button');x.type='button';x.textContent=p.n+(next?' · ≈ '+estimates.get(p.id)+' мин'+(estimates.get(p.id)>left?' (риск опоздания)':''):'');x.onclick=()=>{if(chatBusy)return;row.remove();chatSay(p.n,true);chatFood(p.id)};row.append(x)}$('#chat-starts').append(row);
 }
 async function chatHandle(raw){const text=raw.trim();if(!text||chatBusy)return;chatBusy=true;chatExpand();chatSay(text,true);const q=text.toLowerCase().replace(/ё/g,'е').replace(/[–—−]/g,'-');const m=q.match(/(?:^|[^а-яa-z0-9])([а-яab])\s*-\s*(\d{1,4}[а-я]?)(?![а-я0-9])/i);const room=m?({a:'А',b:'Б'}[m[1]]||m[1].toUpperCase())+'-'+m[2]:null;
 try{if(chatPending){
  const start=/^(?:от\s+)?(?:вход[а]?|выход[а]?)(?:\s+.*)?$/.test(q)?'exit':/^(?:от\s+|из\s+|я в\s+)?столов[а-я]*(?:\s.*)?$/.test(q)?'Столовая':/^(?:от\s+|из\s+|я в\s+)?(?:дринкит[а-я]*|drinkit)$/.test(q)?'street:dr':room&&R[normRoom(room)]?normRoom(room):null;
  if(start){chatStart(start);return}
+ chatClearStart();
  }
  if(room&&/я (?:сейчас )?в |нахожусь/.test(q)){const n=normRoom(room);if(R[n]){chatOrigin=n;chatSay('Начальная точка: '+lab(n));show('in',R[n].f,null,false)}else chatSay('Нет поэтажного плана этой аудитории');return}
 if(/сбросить (позицию|местоположение)/.test(q)){chatOrigin=null;chatClearStart();chatSay('Начальная точка сброшена');return}
-if(/дринкит|drinkit/.test(q))return chatFood('dr');if(/правд[а-я]*\s*кофе/.test(q))return chatFood('pk');if(/дон\s*к[яе]баб/.test(q))return chatFood('dk');if(/столов/.test(q))return chatFood('st');
+const intent=parseChatIntent(q);
+// Food is the goal; a lesson mentioned alongside it is a deadline, not a destination.
+if(intent.goal&&(!room||intent.time||intent.place)){
+ if(intent.place&&!intent.time)return chatFood(intent.place);
+ return chatChoices(intent.goal==='coffee',q,intent);
+}
+
+if(intent.time&&/сколько|когда|остал/.test(q)&&!/маршрут|как пройти|куда идти/.test(q)){const next=LS.find(l=>l.s>T());chatSay(next?'До следующей пары '+Math.floor(next.s-T())+' мин. '+next.subj+' · '+hm(next.s)+(live?'':' (резервное расписание)'):'В загруженном расписании больше нет пар на сегодня.');return}
 if(/следующ.*пар/.test(q)){await load();const next=LS.find(l=>l.s>T());if(!next){chatSay('В загруженном расписании больше нет пар на выбранную дату');return}chatSay(next.subj+' · '+hm(next.s)+' · '+next.rawRoom+(live?'':' (резервное расписание)'));chatRoom(next.rawRoom||next.room,next);return}
 if(/где я|где нахожусь/.test(q)){const cur=LS.find(l=>l.s<=T()&&T()<l.e);chatSay(chatOrigin?'Вы указали: '+(chatOrigin==='exit'?'вход в корпус Б':chatOrigin==='street:dr'?'Дринкит':lab(chatOrigin)):cur?'По расписанию вы предположительно в '+cur.rawRoom+(live?'':' (резервное расписание)'):'Точное положение неизвестно. Напишите: Я в Б-529');return}
 if(room)return chatRoom(room);
 const ranked=predictIntent(q),best=ranked[0];
-if(/кофе|латте|капучино|американо/.test(q))return chatChoices(true,q);
-if(/поесть|еда|обед|перекус|голод|кушать|завтрак/.test(q))return chatChoices(false,q);
-if(best&&best.probability>=0.26){if(best.id==='coffee'||['dr','pk'].includes(best.id))return chatChoices(true,q);if(['food','st','dk'].includes(best.id))return chatChoices(false,q);if(best.id==='room'){chatSay('Укажите номер аудитории, например Б-529.');return}}
+if(best&&best.probability>=0.26&&best.id==='room'){chatSay('Укажите номер аудитории, например Б-529.');return}
 chatSay('Не понял запрос');}catch(e){console.error(e);chatSay('Не удалось построить маршрут')}finally{chatBusy=false}}
 $('#chat-form').addEventListener('submit',e=>{e.preventDefault();if(chatBusy)return;const i=$('#chat-input');const t=i.value;i.value='';chatHandle(t)});
 $('#chat-hints').querySelectorAll('button').forEach(b=>b.onclick=()=>chatHandle(b.textContent));
