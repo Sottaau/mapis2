@@ -94,8 +94,8 @@ nav{padding-bottom:5px}
 #chat-starts{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 #chat-starts:empty,#chat.fold #chat-starts{display:none}
 #chat-starts button{min-height:44px;white-space:normal}
-@media(min-width:1024px){
- body{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"head head" "map chat" "nav chat"}
+@media(min-width:1025px){
+ body{display:grid;grid-template-columns:minmax(0,1fr) 350px;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"head head" "map chat" "nav chat"}
  #hd{grid-area:head}#stage{grid-area:map;min-width:0}nav{grid-area:nav;min-width:0}
  #chat{grid-area:chat;display:flex;flex-direction:column;min-height:0;min-width:0;box-sizing:border-box;border-top:0;border-left:1px solid var(--line);padding:12px;overflow:hidden}
  #chat-toggle{align-self:flex-end;float:none;margin-bottom:-44px;z-index:1}
@@ -103,6 +103,17 @@ nav{padding-bottom:5px}
  #chat-log{flex:1;min-height:0;max-height:none;padding:8px 0}
  #chat-hints{flex-wrap:wrap;overflow:visible}#chat-hints,#chat-form,#chat-starts{flex:none}
  #chat.fold #chat-log,#chat.fold #chat-hints,#chat.fold #chat-form,#chat.fold #chat-starts{display:none}
+}
+
+/* Local assistant: compact mobile bar, fixed desktop sidebar */
+#chat.fold #chat-toggle{width:100%;margin-bottom:0}#chat.fold>b{display:none}
+#chat-starts{max-height:22dvh;overflow-y:auto;touch-action:pan-y}
+#chat-log button{white-space:normal;text-align:left;min-height:44px}
+@media(max-width:1024px){
+ #chat.fold{padding:0 8px env(safe-area-inset-bottom,0px);box-sizing:border-box}
+ #chat.fold>b{display:none}
+ #chat.fold #chat-toggle{float:none;display:block;width:100%;height:44px;margin:0;border:0;padding:0;line-height:44px}
+ #stage{min-height:0} #dock{bottom:8px} #rp .stp{max-height:100px;touch-action:pan-y}
 }
 </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png"></head><body>
 <header id="hd"><span class="logo">МИСИС</span><b class="ttl">Навигатор корпуса Б</b>
@@ -520,7 +531,8 @@ new MutationObserver(()=>{$('#gs').title=$('#gs').textContent}).observe($('#gs')
 // Chat adapter: reuse existing routing, schedule and SVG rendering.
 let chatOrigin=null,chatBusy=false,chatPending=null;
 function chatSay(t,me=false){const e=document.createElement('div');e.className='chat-msg'+(me?' me':'');e.textContent=t;const log=$('#chat-log');log.append(e);log.scrollTop=log.scrollHeight}
-function chatExpand(){ $('#chat').classList.remove('fold');$('#chat-toggle').textContent='▾';$('#chat-toggle').setAttribute('aria-expanded','true') }
+function chatFold(f){const chat=$('#chat'),btn=$('#chat-toggle');chat.classList.toggle('fold',f);btn.textContent=f?'💬 Открыть ассистента':'▾';btn.setAttribute('aria-expanded',String(!f));btn.setAttribute('aria-label',f?'Открыть ассистента':'Свернуть чат');if(f&&document.activeElement=== $('#chat-input'))$('#chat-input').blur();requestAnimationFrame(()=>setVB())}
+function chatExpand(){chatFold(false)}
 function chatClearStart(){chatPending=null;$('#chat-starts').replaceChildren()}
 function chatAskStart(to,label,direct=false,next=null){
  chatExpand();chatClearStart();chatPending={to,label,direct,next};
@@ -538,11 +550,34 @@ function chatStart(origin){
  try{chatSay('Строю маршрут до: '+task.label);build({to:task.to,from,streetFrom,ls:-1,direct:task.direct});
  const ext=rt.external;if(ext)chatSay('Маршрут построен до входа в корпус '+ext.building+'.\nВнутренняя навигация для этого корпуса недоступна.\nПримерное время на подъём по лестнице до '+ext.floor+' этажа: +'+ext.stairs+' мин.');
  if(task.next){const delta=Math.floor(task.next.s-rt.arr);chatSay(delta>=0?'Расчётное прибытие: '+hm(rt.arr)+'; до пары '+delta+' мин.':'Расчётное прибытие: '+hm(rt.arr)+'; опоздание около '+Math.abs(delta)+' мин.')}
+ if(matchMedia('(max-width:1024px)').matches)chatFold(true);
  }catch(e){console.error(e);chatSay('Не удалось построить маршрут')}
 }
 function chatFood(id){const p=PL.find(x=>x.id===id);if(p)chatAskStart(id,p.n)}
 function chatRoom(raw,next=null){const n=normRoom(raw);if(!R[n]&&!externalRoomInfo(n))chatSay('Для '+raw+' нет точного поэтажного маршрута. Показываю только доступную часть пути.');chatAskStart((R[n]?'r:':'e:')+n,lab(n),true,next)}
-function chatChoices(coffee){chatClearStart();chatSay('Выберите место:');const row=document.createElement('div');row.style.cssText='display:flex;gap:5px;flex-wrap:wrap';for(const p of PL.filter(p=>!coffee||p.id==='dr'||p.id==='pk')){const x=document.createElement('button');x.type='button';x.textContent=p.n;x.onclick=()=>{row.remove();chatHandle(p.n)};row.append(x)}$('#chat-log').append(row);$('#chat-log').scrollTop=$('#chat-log').scrollHeight}
+// Multinomial Naive Bayes: locally trained, no inference API.
+const AI_MODEL={
+ st:['столовая','хочу поесть','где обед','горячий обед','суп и второе','поесть в корпусе','недорогая еда','хочу завтрак'],
+ dr:['дринкит','drinkit','хочу кофе','выпить капучино','кофе у метро','где латте','кофейня октябрьская','перекусить и кофе'],
+ pk:['правда кофе','правду кофе','кофе на ленинском','хочу кофе','выпить американо','где кофейня','кофе рядом','кофе с собой'],
+ dk:['дон кябаб','дон кебаб','шаурма','хочу поесть','быстрый перекус','кебаб на ленинском','мясо в лаваше','где перекусить'],
+ food:['хочу поесть','куда поесть','где еда','я голоден','хочу кушать','где перекусить','где обедать','хочу перекус'],
+ coffee:['хочу кофе','где кофе','выпить кофе','где кофейня','хочу латте','хочу капучино','где американо','кофе с собой'],
+ room:['найди аудиторию','как пройти в кабинет','где аудитория','маршрут до аудитории','найти комнату','где кабинет','как попасть на этаж'],
+ next:['до следующей пары','куда на пару','следующее занятие','где следующая пара','когда следующая лекция','маршрут на занятие'],
+ location:['где я','где нахожусь','мое местоположение','моя позиция','где я сейчас','определи мое положение']
+};
+function aiTokens(t){return String(t).toLowerCase().replace(/ё/g,'е').match(/[а-яa-z0-9]+/g)?.map(w=>w.length>5?w.replace(/(?:иться|аться|ить|ать|ешь|ами|ого|ому|ая|ую|ов|ом|а|у|е|ы|и)$/,''):w)||[]}
+const AI_STATS=(()=>{const vocab=new Set(),classes={};let total=0;for(const [id,examples] of Object.entries(AI_MODEL)){const counts=new Map();let n=0;for(const phrase of examples){for(const word of aiTokens(phrase)){vocab.add(word);counts.set(word,(counts.get(word)||0)+1);n++}}classes[id]={counts,n,docs:examples.length};total+=examples.length}return{vocab,classes,total}})();
+function predictIntent(text){const tokens=aiTokens(text).filter(w=>AI_STATS.vocab.has(w));if(!tokens.length)return[];const scores=Object.entries(AI_STATS.classes).map(([id,c])=>({id,score:Math.log(c.docs/AI_STATS.total)+tokens.reduce((sum,w)=>sum+Math.log(((c.counts.get(w)||0)+1)/(c.n+AI_STATS.vocab.size)),0)}));const max=Math.max(...scores.map(x=>x.score)),z=scores.reduce((a,x)=>a+Math.exp(x.score-max),0);return scores.map(x=>({id:x.id,probability:Math.exp(x.score-max)/z})).sort((a,b)=>b.probability-a.probability)}
+function chatChoices(coffee,text=''){
+ chatClearStart();const old=$('#chat-food-options');if(old)old.remove();
+ const ranked=predictIntent(text),prob=id=>ranked.find(x=>x.id===id)?.probability||0;
+ let places=PL.filter(p=>!coffee||['dr','pk','st'].includes(p.id)).sort((a,b)=>prob(b.id)-prob(a.id));
+ const next=LS.find(l=>l.s>T()),left=next?Math.floor(next.s-T()):Infinity;
+ if(left<20){const inside=PL.find(p=>p.id==='st');if(inside){places=[inside,...places.filter(p=>p.id!=='st')];chatSay('До пары '+left+' мин. Рекомендую столовую в корпусе Б: это ближайший вариант, если вы в корпусе Б. В Дринкит можно успеть только после проверки времени маршрута.'+(live?'':' (По резервному расписанию.)'))}}
+ chatSay('Выберите место:');const row=document.createElement('div');row.id='chat-food-options';row.style.cssText='display:flex;gap:5px;flex-wrap:wrap';for(const p of places){const x=document.createElement('button');x.type='button';x.textContent=p.n;x.onclick=()=>{row.remove();chatSay(p.n,true);chatFood(p.id)};row.append(x)}$('#chat-starts').append(row);
+}
 async function chatHandle(raw){const text=raw.trim();if(!text||chatBusy)return;chatBusy=true;chatExpand();chatSay(text,true);const q=text.toLowerCase().replace(/ё/g,'е').replace(/[–—−]/g,'-');const m=q.match(/(?:^|[^а-яa-z0-9])([а-яab])\s*-\s*(\d{1,4}[а-я]?)(?![а-я0-9])/i);const room=m?({a:'А',b:'Б'}[m[1]]||m[1].toUpperCase())+'-'+m[2]:null;
 try{if(chatPending){
  const start=/^(?:от\s+)?(?:вход[а]?|выход[а]?)(?:\s+.*)?$/.test(q)?'exit':/^(?:от\s+|из\s+|я в\s+)?столов[а-я]*(?:\s.*)?$/.test(q)?'Столовая':/^(?:от\s+|из\s+|я в\s+)?(?:дринкит[а-я]*|drinkit)$/.test(q)?'street:dr':room&&R[normRoom(room)]?normRoom(room):null;
@@ -553,10 +588,15 @@ if(/сбросить (позицию|местоположение)/.test(q)){cha
 if(/дринкит|drinkit/.test(q))return chatFood('dr');if(/правд[а-я]*\s*кофе/.test(q))return chatFood('pk');if(/дон\s*к[яе]баб/.test(q))return chatFood('dk');if(/столов/.test(q))return chatFood('st');
 if(/следующ.*пар/.test(q)){await load();const next=LS.find(l=>l.s>T());if(!next){chatSay('В загруженном расписании больше нет пар на выбранную дату');return}chatSay(next.subj+' · '+hm(next.s)+' · '+next.rawRoom+(live?'':' (резервное расписание)'));chatRoom(next.rawRoom||next.room,next);return}
 if(/где я|где нахожусь/.test(q)){const cur=LS.find(l=>l.s<=T()&&T()<l.e);chatSay(chatOrigin?'Вы указали: '+(chatOrigin==='exit'?'вход в корпус Б':chatOrigin==='street:dr'?'Дринкит':lab(chatOrigin)):cur?'По расписанию вы предположительно в '+cur.rawRoom+(live?'':' (резервное расписание)'):'Точное положение неизвестно. Напишите: Я в Б-529');return}
-if(room)return chatRoom(room);if(/поесть|еда|обед|перекус|голод/.test(q))return chatChoices(false);if(/кофе|латте|капучино/.test(q))return chatChoices(true);chatSay('Не понял запрос');}catch(e){console.error(e);chatSay('Не удалось построить маршрут')}finally{chatBusy=false}}
+if(room)return chatRoom(room);
+const ranked=predictIntent(q),best=ranked[0];
+if(/кофе|латте|капучино|американо/.test(q))return chatChoices(true,q);
+if(/поесть|еда|обед|перекус|голод|кушать|завтрак/.test(q))return chatChoices(false,q);
+if(best&&best.probability>=0.26){if(best.id==='coffee'||['dr','pk'].includes(best.id))return chatChoices(true,q);if(['food','st','dk'].includes(best.id))return chatChoices(false,q);if(best.id==='room'){chatSay('Укажите номер аудитории, например Б-529.');return}}
+chatSay('Не понял запрос');}catch(e){console.error(e);chatSay('Не удалось построить маршрут')}finally{chatBusy=false}}
 $('#chat-form').addEventListener('submit',e=>{e.preventDefault();if(chatBusy)return;const i=$('#chat-input');const t=i.value;i.value='';chatHandle(t)});
 $('#chat-hints').querySelectorAll('button').forEach(b=>b.onclick=()=>chatHandle(b.textContent));
-$('#chat-toggle').onclick=()=>{const f=$('#chat').classList.toggle('fold');$('#chat-toggle').textContent=f?'▴':'▾';$('#chat-toggle').setAttribute('aria-expanded',String(!f));setVB()};
+$('#chat-toggle').onclick=()=>chatFold(!$('#chat').classList.contains('fold'));
 // Refit after chat/header layout changes.
 let stageW=0,stageH=0; if('ResizeObserver' in window){new ResizeObserver(()=>{const e=$('#stage');if(e.clientWidth===stageW&&e.clientHeight===stageH)return;stageW=e.clientWidth;stageH=e.clientHeight;if(stageW&&stageH){vb=scene==='out'?FULLO():FULLI();setVB();commit()}}).observe($('#stage'))}
 </script><script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__rl){window.__rl=1;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script></body></html>
