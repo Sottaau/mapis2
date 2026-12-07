@@ -125,12 +125,36 @@ nav{padding-bottom:5px}
 #rp .stp{max-height:100px;overflow-y:auto;touch-action:pan-y}
 #rp .stp li[aria-disabled=true]{cursor:default}
 @media(max-width:1024px){#chat.fold{height:calc(44px + env(safe-area-inset-bottom,0px));min-height:calc(44px + env(safe-area-inset-bottom,0px));padding:0 8px env(safe-area-inset-bottom,0px);border-top:0}nav{padding-bottom:6px}#stage{flex:1 1 0;min-height:0}#dock{bottom:8px}}
+
+/* v22: one route instruction, no nested scrolling */
+#rp .step-card{display:flex;align-items:center;gap:8px;margin-top:8px}
+#rp .step-copy{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.4}
+#rp .step-copy b{display:block;color:var(--hd);margin-bottom:4px}
+#rp .step-arrows{display:flex;flex-direction:column;gap:4px;flex:none}
+#rp .step-arrows button{width:44px;height:44px;padding:0;font-size:22px;touch-action:manipulation}
+#chat-grip{display:none}
+#chat.choosing #chat-hints{display:none!important}
+@media(max-width:1024px){
+ #chat{display:flex;flex-direction:column;box-sizing:border-box;height:50vh;height:50dvh;min-height:0;flex:none;overflow:hidden;padding:0 10px calc(8px + env(safe-area-inset-bottom,0px));}
+ #chat.full{position:fixed;inset:0;height:100vh;height:100dvh;width:100%;z-index:20;padding-top:env(safe-area-inset-top,0px)}
+ #chat-grip{display:flex;align-items:center;justify-content:center;height:26px;flex:none;touch-action:none;user-select:none;cursor:ns-resize}
+ #chat-grip::after{content:'';width:36px;height:4px;border-radius:4px;background:var(--g2)}
+ #chat.fold #chat-grip{display:none}
+ #chat:not(.fold)>b{flex:none;min-height:44px;line-height:44px;padding-right:52px}
+ #chat:not(.fold) #chat-toggle{align-self:flex-end;float:none;margin:0 0 -44px;z-index:1;flex:none}
+ #chat-log{flex:1;min-height:0;max-height:none;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;padding:4px 0}
+ #chat-starts{flex:none;max-height:24dvh;overflow-y:auto}
+ #chat-hints,#chat-form{flex:none}
+ #chat.fold{height:calc(44px + env(safe-area-inset-bottom,0px));min-height:0;padding:0 8px env(safe-area-inset-bottom,0px)}
+ #chat.fold #chat-toggle{touch-action:none;flex:none}
+}
 </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png"></head><body>
 <header id="hd"><span class="logo">МИСИС</span><b class="ttl">Навигатор корпуса Б</b>
 <span class="ctl"><input id="g" list="grps" placeholder="Группа" value="ББИ-26-6-7"><datalist id="grps"><option value="ББИ-26-6-6"><option value="ББИ-26-6-7"></datalist><span class="dt-group"><input id="dt" type="date" title="Дата"><input id="tm" type="time" title="Текущее время (для демо)"></span><button data-a="load">Загрузить</button></span><button class="tg" data-a="hd" id="tg" title="Свернуть">▴</button><small id="gs"></small></header>
 <div id="stage"><div id="wrap"><div id="pan"><svg id="map"></svg><div id="lay"></div><svg id="top"></svg></div></div><div id="fade"></div><div class="cp" id="cp"><label><input type="checkbox" id="ar" checked>Авто-разворот</label></div><div class="zb"><button class="z" data-a="zi">+</button><button class="z" data-a="zo">−</button></div><div id="dock"><div id="sheet"></div><div id="rp" style="display:none"></div></div></div>
 <nav class="nof"><button data-a="out">Общий план</button><button data-f="1" data-a="fl">1 этаж</button><button data-f="2" data-a="fl">2 этаж</button><button data-f="3" data-a="fl">3 этаж</button><button data-f="4" data-a="fl">4 этаж</button><button data-f="5" data-a="fl">5 этаж</button></nav>
 <section id="chat">
+<div id="chat-grip" aria-hidden="true"></div>
 <button id="chat-toggle" type="button" aria-label="Свернуть чат" aria-expanded="true">▾</button>
 <b style="color:var(--hd)">МИСИС Ассистент</b>
 <div id="chat-log" aria-live="polite"><div class="chat-msg">Куда направляемся?</div></div>
@@ -510,7 +534,7 @@ function mkParts(r){const P=[],pl=r.pl,seg=(d,segs)=>segs.forEach(s=>{if(s.pts.l
   seg('back',r.back.segs);if(r.nx&&!R[r.nx.room])P.push({k:'note',d:'back',text:`Пройдите к аудитории ${r.nx.rawRoom||r.nx.room}. Точный поэтажный маршрут недоступен, время оценено.`});if(r.oe)P.unshift({k:'note',d:'go',text:`От аудитории ${r.cur.rawRoom} дойдите до корпуса Б (≈ ${min(r.oe)}).`});return P}
 const plab=p=>p.k=='in'?`этаж ${p.f}: по коридору`:p.k=='st'?`этаж ${p.f}: лестница`:p.k=='out'?(p.d=='go'?'на улице: до '+rt.pl.n:'на улице: обратно к корпусу Б'):rt.pl.n+': заказ и ожидание';
 function stepTxt(p,i,P){const pl=rt.pl;
- if(p.k==='note')return p.text;
+ if(p.k==='note')return p.text.replace(/\s*\(≈[^)]*\)/g,'').replace(/, время оценено/g,'').replace(/: около \d+ мин\./g,'.');
  if(p.k==='in'){
   let t=`Этаж ${p.f}: пройдите по коридору`;
   const prev=P.slice(0,i).reverse().find(x=>x.d===p.d&&x.f!=null);if(prev&&prev.f!==p.f)t=`${p.f<prev.f?'Спуститесь':'Поднимитесь'} по лестнице с ${prev.f} на ${p.f} этаж. `+t;
@@ -523,17 +547,23 @@ function stepTxt(p,i,P){const pl=rt.pl;
  if(p.k==='out'){
   if(p.d==='back')return 'Вернитесь к корпусу Б по отмеченным дорожкам.';
   const dist=Math.round(streetLength(rt.streetGo));
-  if(rt.streetIn)return `От ${rt.originPlace.n} идите по дорожкам до входа в корпус Б (≈ ${dist} м).`;
-  if(rt.external)return `Пройдите по отмеченному маршруту до входа в корпус ${rt.external.building} (≈ ${dist} м).`;
-  if(rt.originPlace)return `От ${rt.originPlace.n} идите по отмеченным дорожкам до «${pl.n}» (≈ ${dist} м).`;
-  return [`От выхода из корпуса Б ориентируйтесь на ${EXIT_LM}.`,...(pl.steps||[]),`Расстояние ≈ ${dist} м.`].filter(Boolean).join(' ');
+  if(rt.streetIn)return `От ${rt.originPlace.n} идите по дорожкам до входа в корпус Б.`;
+  if(rt.external)return `Пройдите по отмеченному маршруту до входа в корпус ${rt.external.building}.`;
+  if(rt.originPlace)return `От ${rt.originPlace.n} идите по отмеченным дорожкам до «${pl.n}».`;
+  return [`От выхода из корпуса Б ориентируйтесь на ${EXIT_LM}.`,...(pl.steps||[])].filter(Boolean).join(' ');
  }
- return `${pl.n}: сделайте заказ и дождитесь его (вместе с очередью около ${f1(rt.buy)} мин).`;
+ return `${pl.n}: сделайте заказ и дождитесь его.`;
 }
-function pnRender(){const e=$('#pn');if(!e||!rt)return;const P=rt.parts,i=rt.part,scroll=e.querySelector('.stp')?.scrollTop||0;if(!P.length){e.innerHTML='';return}
- e.innerHTML=`<ol class="stp">${P.map((p,k)=>`<li data-a="step" data-i="${k}" class="${k===i?'on':''}"${p.k==='note'?' aria-disabled="true"':''}><b>Шаг ${k+1}.</b> ${stepTxt(p,k,P)}</li>`).join('')}</ol>${i==null?'':'<div class="bt"><button data-a="ov">Весь маршрут</button></div>'}`;const list=e.querySelector('.stp');if(list)list.scrollTop=scroll}
+function pnRender(){const e=$('#pn');if(!e||!rt)return;const P=rt.parts;if(!P.length){e.innerHTML='';return}
+ const i=rt.part??rt.stepIndex??0;rt.stepIndex=i;
+ const card=document.createElement('div');card.className='step-card';
+ const copy=document.createElement('div');copy.className='step-copy';copy.setAttribute('aria-live','polite');
+ const label=document.createElement('b');label.textContent=`Шаг ${i+1} из ${P.length}`;copy.append(label,document.createTextNode(stepTxt(P[i],i,P)));
+ const arrows=document.createElement('div');arrows.className='step-arrows';
+ for(const [delta,txt,aria] of [[-1,'↑','Предыдущий шаг'],[1,'↓','Следующий шаг']]){const btn=document.createElement('button');btn.type='button';btn.textContent=txt;btn.setAttribute('aria-label',aria);btn.disabled=i+delta<0||i+delta>=P.length;btn.onclick=()=>goPart(i+delta);arrows.append(btn)}
+ card.append(copy,arrows);e.replaceChildren(card);if(rt.part!=null){const row=document.createElement('div');row.className='bt';row.innerHTML='<button data-a="ov">Весь маршрут</button>';e.append(row)} }
 function goPart(i){if(i==null){rt.part=null;scene='out';draw();vb=BB();setVB();if($('#ar').checked)setYaw(0);fly(FULLO());pnRender();return}
- if(rt.parts[i]?.k==='note')return;rt.part=i;const p=rt.parts[i],pl=rt.pl;$('#rp').classList.remove('fold');const fb=$('#fb');if(fb)fb.textContent='▾';
+ if(!rt.parts[i])return;rt.stepIndex=i;if(rt.parts[i].k==='note'){rt.part=null;pnRender();return}rt.part=i;const p=rt.parts[i],pl=rt.pl;$('#rp').classList.remove('fold');const fb=$('#fb');if(fb)fb.textContent='▾';
  if(p.k=='in'||p.k=='st'){show('in',p.f,null,false);fly(fit(p.s.pts,p.k=='st'?110:70))}
  else if(p.k=='out'){show('out',0,null,false);const q=p.d=='back'?rt.streetBack:rt.streetGo;autoYaw(p.d=='back'?q.slice().reverse():q);fly(fit(rp(q),70))}
  else if(pl.in){show('in',p.s.f,null,false);fly(fit(p.s.pts.slice(-1),110))}
@@ -560,8 +590,8 @@ new MutationObserver(()=>{$('#gs').title=$('#gs').textContent}).observe($('#gs')
 // Chat adapter: reuse existing routing, schedule and SVG rendering.
 let chatOrigin=null,chatBusy=false,chatPending=null;
 function chatSay(t,me=false){const e=document.createElement('div');e.className='chat-msg'+(me?' me':'');e.textContent=t;const log=$('#chat-log');log.append(e);log.scrollTop=log.scrollHeight}
-function chatFold(f){const chat=$('#chat'),btn=$('#chat-toggle');chat.classList.toggle('fold',f);btn.textContent=f?'💬 Открыть ассистента':'▾';btn.setAttribute('aria-expanded',String(!f));btn.setAttribute('aria-label',f?'Открыть ассистента':'Свернуть чат');if(f&&document.activeElement=== $('#chat-input'))$('#chat-input').blur();requestAnimationFrame(()=>setVB())}
-function chatExpand(){chatFold(false)}
+function chatFold(f){const chat=$('#chat'),btn=$('#chat-toggle');chat.classList.toggle('fold',f);if(f)chat.classList.remove('full');btn.textContent=f?'💬 Открыть ассистента':'▾';btn.setAttribute('aria-expanded',String(!f));btn.setAttribute('aria-label',f?'Открыть ассистента':'Свернуть чат');if(f&&document.activeElement=== $('#chat-input'))$('#chat-input').blur();requestAnimationFrame(()=>setVB())}
+function chatExpand(){if($('#chat').classList.contains('fold'))chatFold(false)}
 function chatClearStart(){chatPending=null;$('#chat-starts').replaceChildren();$('#chat').classList.remove('choosing')}
 function chatStartButtons(){
  $('#chat').classList.add('choosing');
@@ -680,7 +710,19 @@ if(best&&best.probability>=0.26&&best.id==='room'){chatSay('Укажите но�
 chatSay('Не понял запрос');}catch(e){console.error(e);chatSay('Не удалось построить маршрут')}finally{chatBusy=false}}
 $('#chat-form').addEventListener('submit',e=>{e.preventDefault();if(chatBusy)return;const i=$('#chat-input');const t=i.value;i.value='';chatHandle(t)});
 $('#chat-hints').querySelectorAll('button').forEach(b=>b.onclick=()=>chatHandle(b.textContent));
-$('#chat-toggle').onclick=()=>chatFold(!$('#chat').classList.contains('fold'));
+// Swipe only on the handle (or collapsed bar); map and history gestures remain independent.
+let sheetDrag=null,suppressSheetClick=false;
+const sheetMobile=()=>matchMedia('(max-width:1024px)').matches;
+function sheetMode(mode){const chat=$('#chat');chatFold(mode===0);chat.classList.toggle('full',mode===2);if(mode){requestAnimationFrame(()=>{$('#chat-log').scrollTop=$('#chat-log').scrollHeight})}}
+for(const handle of [$('#chat-grip'),$('#chat-toggle')]){
+ handle.addEventListener('pointerdown',e=>{if(!sheetMobile()||!e.isPrimary||(handle.id==='chat-toggle'&&!$('#chat').classList.contains('fold')))return;sheetDrag={id:e.pointerId,y:e.clientY,mode:$('#chat').classList.contains('fold')?0:$('#chat').classList.contains('full')?2:1};handle.setPointerCapture(e.pointerId)});
+ handle.addEventListener('pointerup',e=>{if(!sheetDrag||sheetDrag.id!==e.pointerId)return;const d=sheetDrag;sheetDrag=null;const dy=e.clientY-d.y;if(Math.abs(dy)<30)return;suppressSheetClick=true;setTimeout(()=>suppressSheetClick=false,350);sheetMode(Math.max(0,Math.min(2,d.mode+(dy<0?1:-1))))});
+ handle.addEventListener('pointercancel',()=>sheetDrag=null);
+}
+$('#chat-toggle').onclick=()=>{if(suppressSheetClick)return;if(sheetMobile())sheetMode($('#chat').classList.contains('fold')?1:0);else chatFold(!$('#chat').classList.contains('fold'))};
+matchMedia('(max-width:1024px)').addEventListener('change',()=>$('#chat').classList.remove('full'));
+// Choices are the single source of truth for hiding quick hints.
+new MutationObserver(()=>$('#chat').classList.toggle('choosing',!!$('#chat-starts').childElementCount)).observe($('#chat-starts'),{childList:true});
 // Refit after chat/header layout changes.
 let stageW=0,stageH=0; if('ResizeObserver' in window){new ResizeObserver(()=>{const e=$('#stage');if(e.clientWidth===stageW&&e.clientHeight===stageH)return;stageW=e.clientWidth;stageH=e.clientHeight;if(stageW&&stageH){vb=scene==='out'?FULLO():FULLI();setVB();commit()}}).observe($('#stage'))}
 </script><script>if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__rl){window.__rl=1;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}))}</script></body></html>
