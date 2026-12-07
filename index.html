@@ -115,6 +115,15 @@ nav{padding-bottom:5px}
  #chat.fold #chat-toggle{float:none;display:block;width:100%;height:44px;margin:0;border:0;padding:0;line-height:44px}
  #stage{min-height:0} #dock{bottom:8px} #rp .stp{max-height:100px;touch-action:pan-y}
 }
+/* Compact route UI: chat and map occupy separate layout tracks. */
+#chat.fold{flex-shrink:0}
+#chat.fold #chat-log,#chat.fold #chat-hints,#chat.fold #chat-form,#chat.fold #chat-starts,#chat.fold>b{display:none!important}
+#chat.fold #chat-toggle{display:block;width:100%;height:44px;min-height:44px;max-height:44px;box-sizing:border-box;margin:0;padding:0;line-height:44px;border:0;float:none}
+@media(min-width:1025px){#chat.fold #chat-toggle{margin-top:auto;flex:none}}
+#rp.fold #rb{display:none}
+#rp .stp{max-height:100px;overflow-y:auto;touch-action:pan-y}
+#rp .stp li[aria-disabled=true]{cursor:default}
+@media(max-width:1024px){#chat.fold{height:calc(44px + env(safe-area-inset-bottom,0px));min-height:calc(44px + env(safe-area-inset-bottom,0px));padding:0 8px env(safe-area-inset-bottom,0px);border-top:0}nav{padding-bottom:6px}#stage{flex:1 1 0;min-height:0}#dock{bottom:8px}}
 </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png"></head><body>
 <header id="hd"><span class="logo">МИСИС</span><b class="ttl">Навигатор корпуса Б</b>
 <span class="ctl"><input id="g" list="grps" placeholder="Группа" value="ББИ-26-6-7"><datalist id="grps"><option value="ББИ-26-6-6"><option value="ББИ-26-6-7"></datalist><span class="dt-group"><input id="dt" type="date" title="Дата"><input id="tm" type="time" title="Текущее время (для демо)"></span><button data-a="load">Загрузить</button></span><button class="tg" data-a="hd" id="tg" title="Свернуть">▴</button><small id="gs"></small></header>
@@ -476,51 +485,70 @@ function build(o){o=o||{};const v=o.to!=null?o.to:$('#to').value,from=o.from!=nu
  let lv,col;if(!nx){lv='Нет ограничений';col='#F5F7FA;color:#0a1e64';if(!o.direct)why.unshift(cur?'Это последняя пара на сегодня':'На сегодня пар больше нет')}else if(slack<0){lv='Не успеете';col='#0a1e64'}else if(slack<3){lv='Высокая';col='#505569'}else if(slack<10){lv='Средняя';col='#D0D5DD;color:#0a1e64'}else{lv='Низкая';col='#F5F7FA;color:#0a1e64'}
  if(nx)why.unshift(slack<0?`Вы опоздаете примерно на ${Math.ceil(-slack)} мин`:`Запас до начала пары: ${Math.floor(slack)} мин`);
  rt={pl,kind:K,room:D.room,external:D.external,go:{segs:LA.segs,t:LA.t},back:{segs:LB.segs,t:LB.t},arr,backT:back,nx,cur,oe,lv,col,why:why.slice(0,9),from,gap,need:tot/60};
- rt.streetGo=streetGo;rt.streetBack=streetBack;rt.streetIn=streetIn;rt.originPlace=originPlace;rt.buy=buy;rt.parts=mkParts(rt);rt.part=null;sel=null;
+ rt.streetGo=streetGo;rt.streetBack=streetBack;rt.streetIn=streetIn;rt.originPlace=originPlace;rt.buy=buy;rt.walkMinutes=(LA.t+LA.x-(D.external?D.external.stairs*60:0))/60;rt.parts=mkParts(rt);rt.part=null;sel=null;
  if(streetGo.length||![...LA.segs,...LB.segs].some(g=>g.pts.length>1)){scene='out';draw();vb=BB();setVB();fly(FULLO(),1100)}else{show('in',(LA.segs[0]||LB.segs[0]||{f:1}).f,null,false)}   // маршрут только внутри здания — сразу на плане этажа
  const ttl=`${originPlace?'От '+originPlace.n:oe?cur.rawRoom:from=='exit'?'От входа в Б':lab(from)} → ${pl.n}`;
- sheet('');rpShow(`<button class="x" data-a="fold" id="fb">▾</button><h3>${ttl}</h3><div id="rb"><p>Вы будете на месте в <b>${hm(arr)}</b>${nx?`${K=='food'?' и вернётесь':', затем придёте'} к паре в <b>${hm(back)}</b> (начало в ${hm(nx.s)})`:''}.</p>${nx?`<p><b>${slack<0?'Не успеваете':'Успеваете'}</b>: перемена ${f1(gap)} мин, на путь ≈ ${f1(tot/60)} мин</p><p class="m">Следующая пара: ${nx.subj} — ауд. ${nx.rawRoom||lab(nx.room)}, в ${hm(nx.s)}</p><p class="m">Синий пунктир — путь до точки, серый — от неё до следующей аудитории</p>`:''}<p>Вероятность опоздания: <span class="badge" style="background:${col}">${lv}</span></p><details class="dt"><summary>Подробности расчёта</summary><ul>${rt.why.map(w=>`<li>${w}</li>`).join('')}</ul></details><details class="dt"><summary>Как дойти</summary><ol>${howTo(rt).map(x=>`<li>${x}</li>`).join('')}</ol></details></div><div id="pn"></div>`);$('#rp').classList.add('fold');$('#fb').textContent='▴';pnRender()}
+ sheet('');rpShow(`<button class="x" data-a="fold" id="fb" aria-label="Свернуть шаги">▾</button><h3>${ttl}</h3><div id="rb"><div id="pn"></div></div>`);pnRender();
+ chatSay(routeForecast(rt,o.next));chatFold(true)}
+function routeForecast(r,next){
+ const minutes=Math.max(0,Math.ceil(r.walkMinutes)),name=r.pl.n;
+ const base=`Путь до «${name}» — примерно ${minutes} мин.`;
+ let slack=null;
+ if(r.nx)slack=r.nx.s-r.backT;
+ else if(next)slack=next.s-r.backT;
+ let result=slack==null?base:slack<0?`Можно опоздать примерно на ${Math.ceil(-slack)} мин. ${base}`:slack<3?`Времени впритык! ${base} До пары останется ${Math.floor(slack)} мин.`:`По расчёту успеешь! ${base} До пары останется ${Math.floor(slack)} мин запаса.`;
+ if(r.external)result+=` Внутренняя навигация недоступна; подъём до ${r.external.floor} этажа — около ${r.external.stairs} мин (учтён в расчёте).`;
+ if((r.nx||next)&&!live)result+=' По резервному расписанию.';
+ return result;
+}
+
 const viewSegs=()=>rt?(rt.part!=null?[rt.parts[rt.part]].filter(p=>p&&p.s).map(p=>({...p.s,c:p.d=='back'?'nx':'go'})):[...rt.go.segs.map(s=>({...s,c:'go'})),...rt.back.segs.map(s=>({...s,c:'nx'}))]):[];
 const segSVG=q=>{const p=q.pts,n=q.c=='nx';if(p.length>1)return (rt&&rt.part!=null?`<polyline class="hlp" points="${p.map(x=>x.join(',')).join(' ')}"/>`:'')+`<polyline class="path${n?' path2':''}" points="${p.map(x=>x.join(',')).join(' ')}"/>`+(n?'':`<circle cx="${p[0][0]}" cy="${p[0][1]}" r="6" fill="var(--red)"/>`)+`<circle cx="${p.at(-1)[0]}" cy="${p.at(-1)[1]}" r="6" fill="${n?'var(--g2)':'var(--hd)'}"/>`;return /S[12]$/.test((q.ids||[])[0]||'')?`<rect class="frm" x="${p[0][0]-17}" y="${p[0][1]-17}" width="34" height="34" rx="6"/>`:''};
 function mkParts(r){const P=[],pl=r.pl,seg=(d,segs)=>segs.forEach(s=>{if(s.pts.length>1)P.push({k:'in',d,s,f:s.f});else if(/S[12]$/.test((s.ids||[])[0]||''))P.push({k:'st',d,s,f:s.f})});
-  if(r.streetIn)P.push({k:'out',d:'go'});seg('go',r.go.segs);if(r.external&&pl.w.length)P.push({k:'out',d:'go'});if(r.kind=='food'){if(pl.w.length)P.push({k:'out',d:'go'});P.push({k:'buy',d:'go',s:pl.in?r.go.segs.at(-1):null});if(pl.w.length)P.push({k:'out',d:'back'})}seg('back',r.back.segs);return P}
+  if(r.streetIn)P.push({k:'out',d:'go'});seg('go',r.go.segs);if(r.external&&pl.w.length)P.push({k:'out',d:'go'});if(r.kind=='food'){if(pl.w.length)P.push({k:'out',d:'go'});P.push({k:'buy',d:'go',s:pl.in?r.go.segs.at(-1):null});if(pl.w.length)P.push({k:'out',d:'back'})}if(r.external)P.push({k:'note',d:'go',text:`Внутренняя навигация недоступна. Подъём до ${r.external.floor} этажа: около ${r.external.stairs} мин.`});else if(r.kind==='ext')P.push({k:'note',d:'go',text:`Пройдите к аудитории ${rawOf(r.room)}. Точный поэтажный маршрут недоступен, время оценено.`});
+  seg('back',r.back.segs);if(r.nx&&!R[r.nx.room])P.push({k:'note',d:'back',text:`Пройдите к аудитории ${r.nx.rawRoom||r.nx.room}. Точный поэтажный маршрут недоступен, время оценено.`});if(r.oe)P.unshift({k:'note',d:'go',text:`От аудитории ${r.cur.rawRoom} дойдите до корпуса Б (≈ ${min(r.oe)}).`});return P}
 const plab=p=>p.k=='in'?`этаж ${p.f}: по коридору`:p.k=='st'?`этаж ${p.f}: лестница`:p.k=='out'?(p.d=='go'?'на улице: до '+rt.pl.n:'на улице: обратно к корпусу Б'):rt.pl.n+': заказ и ожидание';
 function stepTxt(p,i,P){const pl=rt.pl;
- if(p.k=='in')return `Этаж ${p.f}: пройдите по коридору`;
- if(p.k=='st'){const q=P.slice(i+1).find(x=>x.f!=null&&x.f!==p.f);return q?`${q.f<p.f?'Спуститесь':'Поднимитесь'} по лестнице на ${q.f} этаж`:`Лестница, этаж ${p.f}`}
- if(p.k=='out')return p.d=='go'?`${rt.originPlace?'Идите по дорожкам':'Выйдите на улицу и идите'} до «${rt.streetIn?'корпус Б':pl.n}» (≈ ${Math.round(streetLength(rt.streetGo))} м)`:'Вернитесь к корпусу Б по дорожкам';
- return `${pl.n}: заказ и ожидание`}
-function pnRender(){const e=$('#pn');if(!e||!rt)return;const P=rt.parts,i=rt.part;if(!P.length){e.innerHTML='';return}
- e.innerHTML=`<p class="m sum">На месте в <b>${hm(rt.arr)}</b>${rt.nx?` · к паре в <b>${hm(rt.backT)}</b> · риск: <b>${rt.lv}</b>`:''}</p><ol class="stp">${P.map((p,k)=>`<li data-a="step" data-i="${k}" class="${k===i?'on':''}"><b>Шаг ${k+1}.</b> ${stepTxt(p,k,P)}</li>`).join('')}</ol>${i==null?'':'<div class="bt"><button data-a="ov">Весь маршрут</button></div>'}`}
+ if(p.k==='note')return p.text;
+ if(p.k==='in'){
+  let t=`Этаж ${p.f}: пройдите по коридору`;
+  const prev=P.slice(0,i).reverse().find(x=>x.d===p.d&&x.f!=null);if(prev&&prev.f!==p.f)t=`${p.f<prev.f?'Спуститесь':'Поднимитесь'} по лестнице с ${prev.f} на ${p.f} этаж. `+t;
+  if(p.d==='go'&&!P.slice(0,i).some(x=>x.k==='in'&&x.d==='go')&&rt.from!=='exit')t=`Выйдите из ${lab(rt.from)}. `+t;
+  if(p.d==='go'&&!P.slice(i+1).some(x=>x.k==='in'&&x.d==='go')){if(rt.kind==='room')t+=`, к аудитории ${lab(rt.room)}`;else if(pl.in)t+=', в столовую на 1 этаже'}
+  if(p.d==='back'&&rt.nx&&!P.slice(i+1).some(x=>x.k==='in'&&x.d==='back'))t+=`, к аудитории ${rt.nx.rawRoom||lab(rt.nx.room)}`;
+  return t+'.';
+ }
+ if(p.k==='st'){const prev=P.slice(0,i).reverse().find(x=>x.f!=null&&x.f!==p.f);const next=P.slice(i+1).find(x=>x.f!=null&&x.f!==p.f);return prev?`${p.f<prev.f?'Спуститесь':'Поднимитесь'} по лестнице с ${prev.f} на ${p.f} этаж.`:next?`${next.f<p.f?'Спуститесь':'Поднимитесь'} по лестнице с ${p.f} на ${next.f} этаж.`:`Лестница, этаж ${p.f}`;}
+ if(p.k==='out'){
+  if(p.d==='back')return 'Вернитесь к корпусу Б по отмеченным дорожкам.';
+  const dist=Math.round(streetLength(rt.streetGo));
+  if(rt.streetIn)return `От ${rt.originPlace.n} идите по дорожкам до входа в корпус Б (≈ ${dist} м).`;
+  if(rt.external)return `Пройдите по отмеченному маршруту до входа в корпус ${rt.external.building} (≈ ${dist} м).`;
+  if(rt.originPlace)return `От ${rt.originPlace.n} идите по отмеченным дорожкам до «${pl.n}» (≈ ${dist} м).`;
+  return [`От выхода из корпуса Б ориентируйтесь на ${EXIT_LM}.`,...(pl.steps||[]),`Расстояние ≈ ${dist} м.`].filter(Boolean).join(' ');
+ }
+ return `${pl.n}: сделайте заказ и дождитесь его (вместе с очередью около ${f1(rt.buy)} мин).`;
+}
+function pnRender(){const e=$('#pn');if(!e||!rt)return;const P=rt.parts,i=rt.part,scroll=e.querySelector('.stp')?.scrollTop||0;if(!P.length){e.innerHTML='';return}
+ e.innerHTML=`<ol class="stp">${P.map((p,k)=>`<li data-a="step" data-i="${k}" class="${k===i?'on':''}"${p.k==='note'?' aria-disabled="true"':''}><b>Шаг ${k+1}.</b> ${stepTxt(p,k,P)}</li>`).join('')}</ol>${i==null?'':'<div class="bt"><button data-a="ov">Весь маршрут</button></div>'}`;const list=e.querySelector('.stp');if(list)list.scrollTop=scroll}
 function goPart(i){if(i==null){rt.part=null;scene='out';draw();vb=BB();setVB();if($('#ar').checked)setYaw(0);fly(FULLO());pnRender();return}
- rt.part=i;const p=rt.parts[i],pl=rt.pl;$('#rp').classList.add('fold');const fb=$('#fb');if(fb)fb.textContent='▴';
+ if(rt.parts[i]?.k==='note')return;rt.part=i;const p=rt.parts[i],pl=rt.pl;$('#rp').classList.remove('fold');const fb=$('#fb');if(fb)fb.textContent='▾';
  if(p.k=='in'||p.k=='st'){show('in',p.f,null,false);fly(fit(p.s.pts,p.k=='st'?110:70))}
  else if(p.k=='out'){show('out',0,null,false);const q=p.d=='back'?rt.streetBack:rt.streetGo;autoYaw(p.d=='back'?q.slice().reverse():q);fly(fit(rp(q),70))}
  else if(pl.in){show('in',p.s.f,null,false);fly(fit(p.s.pts.slice(-1),110))}
  else{show('out',0,null,false);fly(fit(rp([[pl.x,pl.y]]),110))}
  pnRender()}
-function howTo(r){const st=[],pl=r.pl,K=r.kind,from=r.from,nx=r.nx,g=r.go.segs,a=g.length?g[0].f:1,b=g.length?g.at(-1).f:1,stairs=(x,y)=>`${x>y?'Спуститесь':'Поднимитесь'} по лестнице с ${x} на ${y} этаж.`;
-  if(r.originPlace)st.push(`От ${r.originPlace.n} идите по отмеченным дорожкам${r.streetIn?' до входа в корпус Б':''}.`);
-  else if(r.oe)st.push(`От аудитории ${r.cur.rawRoom} дойдите до корпуса Б (оценка ≈ ${min(r.oe)}).`);
-  else if(from!='exit')st.push(`Выйдите из аудитории ${lab(from)}.`);
-  if(a!=b)st.push(stairs(a,b));
-  let cf=1;   // этаж, на котором вы окажетесь в точке назначения
-  if(r.external){st.push(`Пройдите по отмеченному маршруту до входа в корпус ${r.external.building}.`);st.push(`Внутренняя навигация недоступна. Подъём до ${r.external.floor} этажа: примерно ${r.external.stairs} мин.`)}
-  else if(K=='room'){cf=R[r.room].f;st.push(`Пройдите к аудитории ${lab(r.room)}.`)}
-  else if(K=='ext'){if(isOut(r.room))st.push(`Выйдите из корпуса Б и пройдите к аудитории ${rawOf(r.room)} (другой корпус, время в пути оценено).`);else{cf=+est(r.room).node[0];st.push(`Пройдите к аудитории ${rawOf(r.room)} (её нет на плане, время оценено).`)}}
-  else if(pl.in)st.push('Пройдите в столовую на 1 этаже.');
-  else if(!r.originPlace){st.push(from!='exit'?`Выйдите из корпуса Б и ориентируйтесь на ${EXIT_LM}.`:`От выхода из корпуса Б ориентируйтесь на ${EXIT_LM}.`);st.push(`${pl.steps[0]} (≈ ${pl.m||Math.round(plen(pl.w))} м).`);st.push(pl.steps[1])}
-  if(K=='food')st.push(`Сделайте заказ и дождитесь его: вместе с очередью это около ${f1(r.buy)} мин.`);
-  if(nx){const ok=!!R[nx.room],bm=/^\d{3}/.test(nx.room),tf=ok?R[nx.room].f:bm?+nx.room[0]:null;if((K=='food'&&!pl.in)||(K=='ext'&&isOut(r.room)&&(ok||bm)))st.push('Вернитесь к корпусу Б тем же маршрутом.');if(tf&&tf!=cf)st.push(stairs(cf,tf));
-   st.push(ok||bm?`Пройдите к аудитории ${nx.rawRoom||lab(nx.room)}.`:`Пройдите к аудитории ${nx.rawRoom||nx.room} (другой корпус, время в пути оценено).`)}
-  return st}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
  if(a=='hd'){hdToggle();return}
  if(a=='close'){sel=null;sheet('');draw()}else if(a=='t3'){tilt3=!tilt3;b.classList.toggle('on',tilt3);view3d()}else if(a=='zi')zoom(.7);else if(a=='zo')zoom(1.4);
  else if(a=='out'){if(rt)rt.part=null;show('out',0,null,true);pnRender();sheet('')}else if(a=='fl'){sel=null;if(rt)rt.part=null;show('in',+b.dataset.f,null,true);pnRender();sheet('')}
- else if(a=='route')form();else if(a=='to')form(null,b.dataset.v);else if(a=='from'){form(b.dataset.v)}else if(a=='build')build();else if(a=='qr')quickRoute(b.dataset.v,b.dataset.f);else if(a=='step'){const k=+b.dataset.i;goPart(rt.part===k?null:k)}else if(a=='load'){load()}
+ else if(a=='route')form();else if(a=='to')form(null,b.dataset.v);else if(a=='from'){form(b.dataset.v)}else if(a=='build')build();else if(a=='qr')quickRoute(b.dataset.v,b.dataset.f);else if(a=='step'){const k=+b.dataset.i;if(rt&&rt.parts[k]?.k!=='note')goPart(rt.part===k?null:k)}else if(a=='load'){load()}
  else if(a=='rpx'){rt=null;const e=$('#rp');e.style.display='none';e.innerHTML='';draw()}else if(a=='ov')goPart(null);else if(a=='pp')goPart(rt.part>0?rt.part-1:null);else if(a=='pnx')goPart(rt.part==null?0:Math.min(rt.part+1,rt.parts.length-1));else if(a=='fold'){b.textContent=$('#rp').classList.toggle('fold')?'▴':'▾'}});
-const d=new Date();$('#tm').value=pad(d.getHours())+':'+pad(d.getMinutes());$('#dt').value=iso(d);$('#dt').addEventListener('change',load);
+let manualClock=false;
+function syncDeviceClock(){const d=new Date(),date=iso(d),changed=$('#dt').value!==date;$('#tm').value=pad(d.getHours())+':'+pad(d.getMinutes());$('#dt').value=date;return changed}
+syncDeviceClock();$('#dt').addEventListener('change',()=>{manualClock=true;load()});$('#tm').addEventListener('input',()=>{manualClock=true});
+function refreshDeviceClock(){if(!manualClock&&syncDeviceClock())load()}
+setInterval(refreshDeviceClock,10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDeviceClock()});
 try{$('#g').value=localStorage.getItem('grp')||$('#g').value}catch(e){}
 $('#lay').innerHTML=Array.from({length:SL},(_,i)=>`<svg preserveAspectRatio="xMidYMid meet">${sliceHTML(i+1)}</svg>`).join('');load();show('out',1,null,false);requestAnimationFrame(()=>requestAnimationFrame(()=>wrap.classList.add('rdy')));setTimeout(()=>wrap.classList.add('rdy'),1500);sheet('');
 addEventListener('resize',()=>{vb=scene=='out'?FULLO():FULLI();setVB()});
@@ -547,10 +575,8 @@ function chatStart(origin){
  const streetFrom=origin.startsWith('street:')?origin.slice(7):null,from=streetFrom?'exit':origin;
  chatOrigin=origin;
  if((streetFrom&&task.to===streetFrom)||(from==='Столовая'&&task.to==='st')||task.to==='r:'+from){chatSay('Вы уже в точке назначения.');return}
- try{chatSay('Строю маршрут до: '+task.label);build({to:task.to,from,streetFrom,ls:-1,direct:task.direct});
- const ext=rt.external;if(ext)chatSay('Маршрут построен до входа в корпус '+ext.building+'.\nВнутренняя навигация для этого корпуса недоступна.\nПримерное время на подъём по лестнице до '+ext.floor+' этажа: +'+ext.stairs+' мин.');
- if(task.next){const delta=Math.floor(task.next.s-rt.arr);chatSay(delta>=0?'Расчётное прибытие: '+hm(rt.arr)+'; до пары '+delta+' мин.':'Расчётное прибытие: '+hm(rt.arr)+'; опоздание около '+Math.abs(delta)+' мин.')}
- if(matchMedia('(max-width:1024px)').matches)chatFold(true);
+ try{chatSay('Строю маршрут до: '+task.label);build({to:task.to,from,streetFrom,ls:-1,direct:task.direct,next:task.next});
+
  }catch(e){console.error(e);chatSay('Не удалось построить маршрут')}
 }
 function chatFood(id){const p=PL.find(x=>x.id===id);if(p)chatAskStart(id,p.n)}
