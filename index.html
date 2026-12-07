@@ -136,7 +136,7 @@ nav{padding-bottom:5px}
 #chat.choosing #chat-hints{display:none!important}
 @media(max-width:1024px){
  #chat{display:flex;flex-direction:column;box-sizing:border-box;height:50vh;height:50dvh;min-height:0;flex:none;overflow:hidden;padding:0 10px calc(8px + env(safe-area-inset-bottom,0px));}
- #chat.full{position:fixed;inset:0;height:100vh;height:100dvh;width:100%;z-index:20;padding-top:env(safe-area-inset-top,0px)}
+ #chat.full{height:100vh;height:100dvh;width:100%;z-index:20;padding-top:env(safe-area-inset-top,0px);position:fixed;bottom:0;left:0;right:0}
  #chat-grip{display:flex;align-items:center;justify-content:center;height:26px;flex:none;touch-action:none;user-select:none;cursor:ns-resize}
  #chat-grip::after{content:'';width:36px;height:4px;border-radius:4px;background:var(--g2)}
  #chat.fold #chat-grip{display:none}
@@ -148,6 +148,17 @@ nav{padding-bottom:5px}
  #chat.fold{height:calc(44px + env(safe-area-inset-bottom,0px));min-height:0;padding:0 8px env(safe-area-inset-bottom,0px)}
  #chat.fold #chat-toggle{touch-action:none;flex:none}
 }
+/* v23: animated mobile sheet and horizontal route controls */
+#rp .step-copy{text-align:justify}
+#rp .step-copy b{text-align:left}
+#rp .step-card{flex-wrap:wrap}
+#rp .step-copy{flex:1 0 100%}
+#rp .step-arrows{flex-direction:row;justify-content:space-between;width:100%}
+@media(max-width:1024px){
+ #chat{transition:height .3s ease-out,transform .3s ease-out}
+ #chat.expanded:not(.fold):not(.full){height:75vh;height:75dvh}
+}
+@media(prefers-reduced-motion:reduce){#chat{transition:none!important}}
 </style><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="icon" href="icons/icon-192.png"></head><body>
 <header id="hd"><span class="logo">МИСИС</span><b class="ttl">Навигатор корпуса Б</b>
 <span class="ctl"><input id="g" list="grps" placeholder="Группа" value="ББИ-26-6-7"><datalist id="grps"><option value="ББИ-26-6-6"><option value="ББИ-26-6-7"></datalist><span class="dt-group"><input id="dt" type="date" title="Дата"><input id="tm" type="time" title="Текущее время (для демо)"></span><button data-a="load">Загрузить</button></span><button class="tg" data-a="hd" id="tg" title="Свернуть">▴</button><small id="gs"></small></header>
@@ -560,7 +571,7 @@ function pnRender(){const e=$('#pn');if(!e||!rt)return;const P=rt.parts;if(!P.le
  const copy=document.createElement('div');copy.className='step-copy';copy.setAttribute('aria-live','polite');
  const label=document.createElement('b');label.textContent=`Шаг ${i+1} из ${P.length}`;copy.append(label,document.createTextNode(stepTxt(P[i],i,P)));
  const arrows=document.createElement('div');arrows.className='step-arrows';
- for(const [delta,txt,aria] of [[-1,'↑','Предыдущий шаг'],[1,'↓','Следующий шаг']]){const btn=document.createElement('button');btn.type='button';btn.textContent=txt;btn.setAttribute('aria-label',aria);btn.disabled=i+delta<0||i+delta>=P.length;btn.onclick=()=>goPart(i+delta);arrows.append(btn)}
+ for(const [delta,txt,aria] of [[-1,'←','Предыдущий шаг'],[1,'→','Следующий шаг']]){const btn=document.createElement('button');btn.type='button';btn.textContent=txt;btn.setAttribute('aria-label',aria);btn.disabled=i+delta<0||i+delta>=P.length;btn.onclick=()=>goPart(i+delta);arrows.append(btn)}
  card.append(copy,arrows);e.replaceChildren(card);if(rt.part!=null){const row=document.createElement('div');row.className='bt';row.innerHTML='<button data-a="ov">Весь маршрут</button>';e.append(row)} }
 function goPart(i){if(i==null){rt.part=null;scene='out';draw();vb=BB();setVB();if($('#ar').checked)setYaw(0);fly(FULLO());pnRender();return}
  if(!rt.parts[i])return;rt.stepIndex=i;if(rt.parts[i].k==='note'){rt.part=null;pnRender();return}rt.part=i;const p=rt.parts[i],pl=rt.pl;$('#rp').classList.remove('fold');const fb=$('#fb');if(fb)fb.textContent='▾';
@@ -588,25 +599,25 @@ hdToggle(true);
 new MutationObserver(()=>{$('#gs').title=$('#gs').textContent}).observe($('#gs'),{childList:true});
 
 // Chat adapter: reuse existing routing, schedule and SVG rendering.
-let chatOrigin=null,chatBusy=false,chatPending=null;
-function chatSay(t,me=false){const e=document.createElement('div');e.className='chat-msg'+(me?' me':'');e.textContent=t;const log=$('#chat-log');log.append(e);log.scrollTop=log.scrollHeight}
-function chatFold(f){const chat=$('#chat'),btn=$('#chat-toggle');chat.classList.toggle('fold',f);if(f)chat.classList.remove('full');btn.textContent=f?'💬 Открыть ассистента':'▾';btn.setAttribute('aria-expanded',String(!f));btn.setAttribute('aria-label',f?'Открыть ассистента':'Свернуть чат');if(f&&document.activeElement=== $('#chat-input'))$('#chat-input').blur();requestAnimationFrame(()=>setVB())}
+let chatOrigin=null,chatBusy=false,chatPending=null,chatBotTurns=0;
+function chatSay(t,me=false){const e=document.createElement('div');e.className='chat-msg'+(me?' me':'');e.textContent=t;const log=$('#chat-log');log.append(e);if(!me&&!$('#chat').classList.contains('fold')){chatBotTurns++;if(chatBotTurns>2&&matchMedia('(max-width:1024px)').matches)$('#chat').classList.add('expanded')}log.scrollTop=log.scrollHeight}
+function chatFold(f){const chat=$('#chat'),btn=$('#chat-toggle');chat.classList.toggle('fold',f);if(f){chat.classList.remove('full','expanded');chatBotTurns=0;}btn.textContent=f?'💬 Открыть ассистента':'▾';btn.setAttribute('aria-expanded',String(!f));btn.setAttribute('aria-label',f?'Открыть ассистента':'Свернуть чат');if(f&&document.activeElement=== $('#chat-input'))$('#chat-input').blur();requestAnimationFrame(()=>setVB())}
 function chatExpand(){if($('#chat').classList.contains('fold'))chatFold(false)}
 function chatClearStart(){chatPending=null;$('#chat-starts').replaceChildren();$('#chat').classList.remove('choosing')}
 function chatStartButtons(){
  $('#chat').classList.add('choosing');
- for(const [label,origin] of [['От входа в Б','exit'],['От столовой','Столовая'],['От Дринкита','street:dr']]){
+ for(const [label,origin] of [['Вход в Б','exit']]){
   const button=document.createElement('button');button.type='button';button.textContent=label;
   button.onclick=()=>{if(chatPending&&!chatBusy){chatSay(label,true);chatStart(origin)}};$('#chat-starts').append(button);
  }
 }
 function chatAskFoodOrigin(coffee,text,intent){
  chatClearStart();chatExpand();chatPending={foodQuery:true,coffee,text,intent};
- chatSay('Где вы сейчас? Напишите номер аудитории или выберите снизу (От входа в Б, От столовой, От Дринкита).');chatStartButtons();
+ chatSay('Где вы сейчас? Напишите номер аудитории, «Я в столовой», «Я в Дринките» или выберите «Вход в Б».');chatStartButtons();
 }
 function chatAskStart(to,label,direct=false,next=null){
  chatExpand();chatClearStart();chatPending={to,label,direct,next};
- chatSay('Куда идем — понял. А откуда выходим? Выберите снизу: От входа в Б, От столовой, От Дринкита');
+ chatSay('Куда идем — понял. А откуда выходим? Укажите аудиторию или место текстом либо выберите «Вход в Б».');
  chatStartButtons();
 }
 function chatStart(origin){
@@ -675,6 +686,15 @@ function chatChoices(coffee,text='',intent=parseChatIntent(text),origin=null){
  chatSay('Начальная точка: '+originName+'. Время пешком: '+places.map(p=>p.n+' — '+estimates.get(p.id).walk+' мин').join('; ')+'.');
  if(next){
   const fits=places.filter(p=>estimates.get(p.id).total<=left).sort((a,b)=>estimates.get(a.id).total-estimates.get(b.id).total);
+  if(!fits.length){
+   const room=normRoom(next.rawRoom||next.room), label=next.rawRoom||lab(room);
+   chatSay('До пары '+left+' мин. По расчёту ни в одно заведение не успеваешь. Может, сразу построим маршрут на пару ('+label+')?'+source);
+   $('#chat').classList.add('choosing');
+   const row=document.createElement('div');row.id='chat-food-options';
+   const btn=document.createElement('button');btn.type='button';btn.textContent='На пару';
+   btn.onclick=()=>{if(chatBusy)return;chatClearStart();chatSay('На пару',true);chatPending={to:(R[room]?'r:':'e:')+room,label,direct:true,next};chatStart(origin)};
+   row.append(btn);$('#chat-starts').append(row);return;
+  }
   const dr=estimates.get('dr');
   const recommendation=left<15&&fits.length?' Рекомендую '+fits[0].n+' — около '+estimates.get(fits[0].id).total+' мин с заказом и переходом к паре.':fits.length?' По расчёту успеваешь: '+fits.map(p=>p.n).join(', ')+'.':' Ни один вариант по расчёту не укладывается. Лучше сначала на пару.';
   chatSay('До пары '+left+' мин.'+(dr&&dr.total>left?' В Дринкит по расчёту не успеешь.':'')+recommendation+' Куда строим маршрут?'+source);
@@ -692,6 +712,7 @@ try{if(!chatPending&&$('#chat-food-options'))chatClearStart();if(chatPending){
  if(chatPending.foodQuery&&!/сбросить (позицию|местоположение)|отмена|отменить/.test(q)){chatSay('Уточните начальную точку: например, около Б-529, от входа в Б, от столовой или от Дринкита.');return}
  chatClearStart();
  }
+ if(!room&&/^(?:я\s+(?:сейчас\s+)?в|нахожусь\s+в)\s+(?:столов[а-я]*|дринкит[а-я]*)$/.test(q)){chatOrigin=/столов/.test(q)?'Столовая':'street:dr';chatSay('Начальная точка: '+(chatOrigin==='Столовая'?'Столовая':'Дринкит'));return}
  if(room&&/я (?:сейчас )?в |нахожусь/.test(q)){const n=normRoom(room);if(R[n]){chatOrigin=n;chatSay('Начальная точка: '+lab(n));show('in',R[n].f,null,false)}else chatSay('Нет поэтажного плана этой аудитории');return}
 if(/сбросить (позицию|местоположение)|^(?:отмена|отменить)$/.test(q)){chatOrigin=null;chatClearStart();chatSay('Начальная точка сброшена');return}
 const intent=parseChatIntent(q);
@@ -713,7 +734,7 @@ $('#chat-hints').querySelectorAll('button').forEach(b=>b.onclick=()=>chatHandle(
 // Swipe only on the handle (or collapsed bar); map and history gestures remain independent.
 let sheetDrag=null,suppressSheetClick=false;
 const sheetMobile=()=>matchMedia('(max-width:1024px)').matches;
-function sheetMode(mode){const chat=$('#chat');chatFold(mode===0);chat.classList.toggle('full',mode===2);if(mode){requestAnimationFrame(()=>{$('#chat-log').scrollTop=$('#chat-log').scrollHeight})}}
+function sheetMode(mode){const chat=$('#chat');chatFold(mode===0);chat.classList.toggle('full',mode===2);if(mode===1)chat.classList.remove('expanded');if(mode){requestAnimationFrame(()=>{$('#chat-log').scrollTop=$('#chat-log').scrollHeight})}}
 for(const handle of [$('#chat-grip'),$('#chat-toggle')]){
  handle.addEventListener('pointerdown',e=>{if(!sheetMobile()||!e.isPrimary||(handle.id==='chat-toggle'&&!$('#chat').classList.contains('fold')))return;sheetDrag={id:e.pointerId,y:e.clientY,mode:$('#chat').classList.contains('fold')?0:$('#chat').classList.contains('full')?2:1};handle.setPointerCapture(e.pointerId)});
  handle.addEventListener('pointerup',e=>{if(!sheetDrag||sheetDrag.id!==e.pointerId)return;const d=sheetDrag;sheetDrag=null;const dy=e.clientY-d.y;if(Math.abs(dy)<30)return;suppressSheetClick=true;setTimeout(()=>suppressSheetClick=false,350);sheetMode(Math.max(0,Math.min(2,d.mode+(dy<0?1:-1))))});
